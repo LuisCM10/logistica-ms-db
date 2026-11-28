@@ -11,45 +11,18 @@ $UsuarioBD = "dba_admin"
 $NombreBD = "db_envios"
 $RutaSalida = ".\infra\db-init\envios\03_respaldo_envios_datos.sql"
 
-$SqlSyncSecuencias = @"
-
--- Sincronizacion automatica de secuencias SERIAL / IDENTITY
-DO \$\$
-DECLARE
-    r RECORD;
-    seq_name TEXT;
-    max_id BIGINT;
-BEGIN
-    FOR r IN
-        SELECT
-            c.table_name,
-            c.column_name
-        FROM information_schema.columns c
-        JOIN information_schema.tables t
-          ON t.table_schema = c.table_schema
-         AND t.table_name = c.table_name
-        WHERE c.table_schema = 'public'
-          AND t.table_type = 'BASE TABLE'
-          AND (
-              c.column_default LIKE 'nextval(%'
-              OR c.is_identity = 'YES'
-          )
-    LOOP
-        seq_name := pg_get_serial_sequence(format('%I.%I', 'public', r.table_name), r.column_name);
-        IF seq_name IS NOT NULL THEN
-            EXECUTE format('SELECT COALESCE(MAX(%I), 0) FROM %I.%I', r.column_name, 'public', r.table_name)
-                INTO max_id;
-
-            IF max_id > 0 THEN
-                PERFORM setval(seq_name, max_id, true);
-            ELSE
-                PERFORM setval(seq_name, 1, false);
-            END IF;
-        END IF;
-    END LOOP;
-END
-\$\$;
-"@
+$InicioRestauracion = @(
+    'BEGIN;'
+    ''
+    '-- La ocupacion de las bodegas ya forma parte del respaldo.'
+    'ALTER TABLE public.guias DISABLE TRIGGER trg_control_aforo_bodega;'
+    ''
+)
+$FinRestauracion = @(
+    ''
+    'ALTER TABLE public.guias ENABLE TRIGGER trg_control_aforo_bodega;'
+    'COMMIT;'
+)
 
 # Verifica que el contenedor exista y este corriendo
 $estadoContenedor = docker ps --filter "name=^/${ContenedorBD}$" --format "{{.Names}}"
@@ -65,27 +38,27 @@ if ($Restaurar) {
         throw "No se encontro el archivo '$RutaSalida' para restaurar."
     }
 
-    Write-Host "1. Restaurando '$RutaSalida' en $ContenedorBD ($NombreBD)..." -ForegroundColor Cyan
-    Get-Content $RutaSalida | docker exec -i $ContenedorBD psql -v ON_ERROR_STOP=1 -U $UsuarioBD -d $NombreBD
+    Write-Host "Restaurando '$RutaSalida' en $ContenedorBD ($NombreBD)..." -ForegroundColor Cyan
+    docker exec $ContenedorBD psql -v ON_ERROR_STOP=1 -U $UsuarioBD -d $NombreBD -f /docker-entrypoint-initdb.d/03_respaldo_envios_datos.sql
+    if ($LASTEXITCODE -ne 0) {
+        throw "La restauracion fallo. Revisa el error de PostgreSQL."
+    }
 
-    Write-Host "2. Sincronizando secuencias tras la restauracion..." -ForegroundColor Cyan
-    $SqlSyncSecuencias | docker exec -i $ContenedorBD psql -v ON_ERROR_STOP=1 -U $UsuarioBD -d $NombreBD
-
-    Write-Host "Restauracion y sincronizacion de secuencias completadas." -ForegroundColor Green
+    Write-Host "Restauracion completada." -ForegroundColor Green
     exit 0
 }
 
 Write-Host "1. Exportando datos desde $ContenedorBD ($NombreBD)..." -ForegroundColor Cyan
 $sqlDump = docker exec -i $ContenedorBD pg_dump -U $UsuarioBD -d $NombreBD --data-only --inserts --column-inserts
 
-if (-not $sqlDump) {
-    throw "pg_dump no devolvio contenido. Revisa la base de datos o el contenedor."
+if ($LASTEXITCODE -ne 0 -or -not $sqlDump) {
+    throw "pg_dump no pudo generar el respaldo. Revisa la base de datos o el contenedor."
 }
 
-# Une el volcado de datos con el bloque de sincronizacion de secuencias
-$contenidoFinal = @($sqlDump) + @($SqlSyncSecuencias)
+# pg_dump ya incluye los valores de las secuencias.
+$contenidoFinal = $InicioRestauracion + @($sqlDump) + $FinRestauracion
 [System.IO.File]::WriteAllLines($rutaAbsoluta, $contenidoFinal, $utf8SinBom)
-Write-Host "Archivo actualizado con sincronizacion de secuencias en: $RutaSalida" -ForegroundColor Green
+Write-Host "Archivo de respaldo actualizado: $RutaSalida" -ForegroundColor Green
 
 if ($SinGit) {
     Write-Host "Modo -SinGit activado: se omite commit y push." -ForegroundColor Yellow

@@ -2,6 +2,11 @@
 -- PostgreSQL database dump
 --
 
+BEGIN;
+
+-- La ocupacion de las bodegas ya forma parte del respaldo.
+ALTER TABLE public.guias DISABLE TRIGGER trg_control_aforo_bodega;
+
 \restrict qxh7aKnlceJqVtZHYI9MSLalCWTJC0oRVZ9X4ZOdQrJwpw8eVKzD3Lcr8Pdx45j
 
 -- Dumped from database version 16.16
@@ -99,39 +104,5 @@ SELECT pg_catalog.setval('public.historial_estados_id_historial_seq', 22, true);
 \unrestrict qxh7aKnlceJqVtZHYI9MSLalCWTJC0oRVZ9X4ZOdQrJwpw8eVKzD3Lcr8Pdx45j
 
 
--- Sincronizacion automatica de secuencias SERIAL / IDENTITY
-DO \$\$
-DECLARE
-    r RECORD;
-    seq_name TEXT;
-    max_id BIGINT;
-BEGIN
-    FOR r IN
-        SELECT
-            c.table_name,
-            c.column_name
-        FROM information_schema.columns c
-        JOIN information_schema.tables t
-          ON t.table_schema = c.table_schema
-         AND t.table_name = c.table_name
-        WHERE c.table_schema = 'public'
-          AND t.table_type = 'BASE TABLE'
-          AND (
-              c.column_default LIKE 'nextval(%'
-              OR c.is_identity = 'YES'
-          )
-    LOOP
-        seq_name := pg_get_serial_sequence(format('%I.%I', 'public', r.table_name), r.column_name);
-        IF seq_name IS NOT NULL THEN
-            EXECUTE format('SELECT COALESCE(MAX(%I), 0) FROM %I.%I', r.column_name, 'public', r.table_name)
-                INTO max_id;
-
-            IF max_id > 0 THEN
-                PERFORM setval(seq_name, max_id, true);
-            ELSE
-                PERFORM setval(seq_name, 1, false);
-            END IF;
-        END IF;
-    END LOOP;
-END
-\$\$;
+ALTER TABLE public.guias ENABLE TRIGGER trg_control_aforo_bodega;
+COMMIT;

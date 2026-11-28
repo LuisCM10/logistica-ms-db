@@ -1,0 +1,150 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChartNoAxesCombined, PackagePlus, Truck, Warehouse, X } from 'lucide-react';
+import EnvioForms from '../envios/EnvioForms.jsx';
+import { Metrics, WarehouseCapacity } from '../envios/EnvioSummary.jsx';
+import { HistoryTable, ShipmentTable } from '../envios/EnvioTables.jsx';
+
+const actions = [
+  ['guide', 'Registrar guía', PackagePlus],
+  ['warehouse', 'Nueva bodega', Warehouse],
+  ['dispatch', 'Despachar lote', Truck],
+  ['sla', 'Consultar SLA', ChartNoAxesCombined],
+];
+
+const operations = {
+  warehouse: {
+    path: () => '/bodegas',
+    body: (form) => ({
+      nombre: form.get('nombre').trim(),
+      ciudad: form.get('ciudad').trim(),
+      capacidad_maxima: Number(form.get('capacidad')),
+    }),
+    title: 'Bodega creada',
+    message: (data) => data.nombre + ' quedó registrada con ' + data.capacidad_maxima + ' cupos.',
+  },
+  guide: {
+    path: () => '/guias',
+    body: (form) => ({
+      codigo_rastreo: form.get('codigo').trim(),
+      id_bodega_origen: Number(form.get('bodega')),
+      id_transportista: Number(form.get('transportista')),
+      peso_kg: Number(form.get('peso')),
+      volumen_m3: Number(form.get('volumen')),
+      estado_actual: form.get('estado'),
+    }),
+    title: 'Guía registrada',
+    message: (data) => data.codigo_rastreo + ' quedó registrada.',
+  },
+  dispatch: {
+    path: (form) => '/bodegas/' + form.get('bodega') + '/despachar',
+    body: (form) => ({ id_transportista: Number(form.get('transportista')) }),
+    title: 'Lote despachado',
+    message: (data) => data.mensaje,
+  },
+};
+
+export default function Envios({ envios, notify }) {
+  const [action, setAction] = useState(null);
+  const [working, setWorking] = useState(null);
+  const [sla, setSla] = useState(null);
+  const [history, setHistory] = useState(null);
+  const historyPanel = useRef(null);
+  const historyRequest = useRef(null);
+  const historySelection = useRef(null);
+
+  useEffect(() => () => historyRequest.current?.abort(), []);
+
+  async function openHistory(guia, scroll = true) {
+    historyRequest.current?.abort();
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    historySelection.current = guia.id_guia;
+    setHistory({ guia, rows: [], message: 'Cargando historial…' });
+    if (scroll) {
+      historyPanel.current?.scrollIntoView({ block: 'start' });
+      historyPanel.current?.focus({ preventScroll: true });
+    }
+
+    try {
+      const rows = await envios.api('/guias/' + guia.id_guia + '/historial', { signal: controller.signal });
+      if (!controller.signal.aborted) setHistory({ guia, rows });
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      setHistory({ guia, rows: [], message: 'No se pudo cargar el historial.' });
+      notify({ kind: 'error', title: 'Error al consultar el historial', message: error.message });
+    }
+  }
+
+  async function runOperation(key, task) {
+    setWorking(key);
+    try {
+      await task();
+    } catch (error) {
+      notify({ kind: 'error', title: 'No se completó la operación', message: error.message });
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function submitAction(key, form) {
+    await runOperation(key, async () => {
+      if (key === 'sla') {
+        setSla(null);
+        setSla(await envios.api('/transportistas/' + form.get('transportista') + '/cumplimiento'));
+        return;
+      }
+
+      const operation = operations[key];
+      const data = await envios.api(operation.path(form), { method: 'POST', body: operation.body(form) });
+      notify({ kind: 'success', title: operation.title, message: operation.message(data) });
+      await envios.refresh();
+    });
+  }
+
+  async function changeStatus(guia, estado) {
+    await runOperation('estado-' + guia.id_guia, async () => {
+      const data = await envios.api('/guias/' + guia.id_guia + '/estado', {
+        method: 'PATCH',
+        body: { estado_actual: estado },
+      });
+      notify({ kind: 'success', title: 'Estado actualizado', message: data.codigo_rastreo + ' pasó a ' + data.estado_actual + '.' });
+      await envios.refresh();
+      if (historySelection.current === guia.id_guia) await openHistory(guia, false);
+    });
+  }
+
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <h1>Envíos y Bodegas</h1>
+          <p>Opera las bodegas, despacha guías y consulta su trazabilidad.</p>
+        </div>
+        <span className={'service-status service-status--' + envios.status.envios}>
+          {envios.status.envios === 'online' ? 'Envíos en línea' : envios.status.envios === 'offline' ? 'Envíos sin conexión' : 'Verificando Envíos'}
+        </span>
+      </div>
+      <Metrics {...envios} />
+      <div className="operations" aria-label="Acciones de Envíos">
+        {actions.map(([key, label, Icon], index) => (
+          <button
+            key={key}
+            type="button"
+            className={'button' + (index === 0 ? ' button--primary' : '')}
+            aria-expanded={action === key}
+            onClick={() => setAction((current) => current === key ? null : key)}
+          >
+            <Icon size={17} aria-hidden="true" /> {label}
+          </button>
+        ))}
+        {action && <button className="icon-button" type="button" aria-label="Cerrar formulario" onClick={() => setAction(null)}><X size={19} aria-hidden="true" /></button>}
+      </div>
+      {action && (
+        <EnvioForms action={action} bodegas={envios.bodegas} working={working} onSubmit={submitAction} sla={sla} />
+      )}
+      <ShipmentTable {...envios} working={working} onHistory={openHistory} onStatus={changeStatus} />
+      <HistoryTable history={history} panelRef={historyPanel} />
+      <WarehouseCapacity {...envios} />
+    </>
+  );
+}
