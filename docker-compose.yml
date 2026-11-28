@@ -1,0 +1,92 @@
+services:
+  db-envios:
+    image: postgres:16-alpine
+    container_name: db-envios
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB_ENVIOS}
+      POSTGRES_USER: ${DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+    ports:
+      - "5433:5432"
+    volumes:
+      - vol_envios:/var/lib/postgresql/data
+      - ./infra/db-init/envios:/docker-entrypoint-initdb.d
+    networks:
+      - red_backend_bd
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER} -d ${POSTGRES_DB_ENVIOS}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-liquidacion:
+    image: postgres:16-alpine
+    container_name: db-liquidacion
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB_LIQUIDACION}
+      POSTGRES_USER: ${DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+    ports:
+      - "5434:5432"
+    volumes:
+      - vol_liquidacion:/var/lib/postgresql/data
+      - ./infra/db-init/liquidacion:/docker-entrypoint-initdb.d
+    networks:
+      - red_backend_bd
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER} -d ${POSTGRES_DB_LIQUIDACION}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  db-incidencias:
+    image: postgres:16-alpine
+    container_name: db-incidencias
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB_INCIDENCIAS}
+      POSTGRES_USER: ${DB_ADMIN_USER}
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD}
+    ports:
+      - "5435:5432"
+    volumes:
+      - vol_incidencias:/var/lib/postgresql/data
+      - ./infra/db-init/incidencias:/docker-entrypoint-initdb.d
+    networks:
+      - red_backend_bd
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_ADMIN_USER} -d ${POSTGRES_DB_INCIDENCIAS}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  ms-envios:
+    build: ./services/ms-envios
+    container_name: ms-envios
+    restart: unless-stopped
+    environment:
+      DB_HOST: db-envios
+      DB_PORT: 5432
+      DB_NAME: ${POSTGRES_DB_ENVIOS}
+      DB_USER: ${USR_MS_ENVIOS}
+      DB_PASSWORD: ${PASS_MS_ENVIOS}
+      LIQUIDACION_URL: http://ms-liquidacion:8002
+    ports:
+      - "8001:8001"
+    depends_on:
+      db-envios:
+        condition: service_healthy
+    networks:
+      - red_backend_bd
+      - red_frontend
+
+volumes:
+  vol_envios:
+  vol_liquidacion:
+  vol_incidencias:
+
+networks:
+  red_backend_bd:
+  red_frontend:
