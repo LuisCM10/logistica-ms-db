@@ -52,7 +52,7 @@ logistica-ms-db/
 
 ### Paso 1: Clonar el repositorio
 ```bash
-git clone <URL_DEL_REPOSITORIO>
+git clone https://github.com/LuisCM10/logistica-ms-db
 cd logistica-ms-db
 ```
 
