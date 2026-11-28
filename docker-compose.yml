@@ -81,6 +81,20 @@ services:
     networks:
       - red_backend_bd
       - red_frontend
+  
+  frontend:
+    image: nginx:alpine
+    container_name: frontend-envios
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    volumes:
+      - ./frontend/index.html:/usr/share/nginx/html/index.html:ro
+      - ./infra/nginx/frontend.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - ms-envios
+    networks:
+      - red_frontend
 
 volumes:
   vol_envios:
