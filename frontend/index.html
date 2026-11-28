@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CargoPulse DB — Control de Envíos y Bodegas</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-app: #0b1120;
+      --bg-surface: #111827;
+      --bg-elevated: #1e293b;
+      --bg-input: #0f172a;
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --err: #ef4444;
+      --err-soft: rgba(239, 68, 68, 0.14);
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(56, 189, 248, 0.09), transparent 42%),
+        radial-gradient(circle at 88% 8%, rgba(16, 185, 129, 0.07), transparent 38%),
+        var(--bg-app);
+      color: var(--text-primary);
+      min-height: 100vh;
+    }
+
+    code, pre, .mono {
+      font-family: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    /* Topbar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      backdrop-filter: blur(14px);
+      background: rgba(11, 17, 32, 0.82);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0284c7, #10b981);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(14, 165, 233, 0.28);
+    }
+
+    .brand-title {
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: -0.01em;
+    }
+
+    .brand-sub {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .controls-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+
+    .status-pill.online .status-dot {
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+    }
+
+    .status-pill.online {
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .status-pill.offline .status-dot {
+      background: var(--err);
+    }
+
+    .status-pill.offline {
+      color: #fca5a5;
+      border-color: rgba(239, 68, 68, 0.35);
+      background: rgba(239, 68, 68, 0.08);
+    }
+
+    input, select {
+      background: var(--bg-input);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 0.88rem;
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+      width: 100%;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+
+    .topbar input {
+      width: 225px;
+      padding: 7px 11px;
+      font-size: 0.82rem;
+    }
+
+    button {
+      background: linear-gradient(135deg, #0284c7, #0ea5e9);
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 9px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s, filter 0.15s;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    button:active {
+      transform: translateY(0);
+    }
+
+    button.ghost {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border: 1px solid var(--border);
+    }
+
+    button.emerald {
+      background: linear-gradient(135deg, #059669, #10b981);
+    }
+
+    button.sm {
+      padding: 6px 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px 28px 48px;
+    }
+
+    /* KPI Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-bottom: 22px;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .kpi-label {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-hint {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 4px;
+    }
+
+    /* Event / DB Console Banner */
+    .event-banner {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      margin-bottom: 24px;
+      display: none;
+    }
+
+    .event-banner.show {
+      display: block;
+    }
+
+    .event-banner.ok {
+      border-left-color: var(--ok);
+      background: linear-gradient(90deg, rgba(16, 185, 129, 0.08), var(--bg-surface) 38%);
+    }
+
+    .event-banner.err {
+      border-left-color: var(--err);
+      background: linear-gradient(90deg, rgba(239, 68, 68, 0.11), var(--bg-surface) 42%);
+    }
+
+    .event-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 6px;
+    }
+
+    .event-tag {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .event-banner.ok .event-tag { color: #6ee7b7; }
+    .event-banner.err .event-tag { color: #fca5a5; }
+
+    .event-message {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text-primary);
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.45;
+    }
+
+    /* Action Cards Grid */
+    .actions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+
+    .card-title {
+      margin: 0 0 4px;
+      font-size: 1rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-sub {
+      margin: 0 0 14px;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+      line-height: 1.4;
+    }
+
+    .field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .field-grid.one {
+      grid-template-columns: 1fr;
+    }
+
+    label.field-lbl {
+      display: block;
+      font-size: 0.74rem;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .sla-box {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .sla-pct {
+      font-size: 1.35rem;
+      font-weight: 700;
+    }
+
+    /* Bodegas */
+    .bodegas-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+      gap: 14px;
+    }
+
+    .bodega-item {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .bodega-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .bodega-name {
+      font-weight: 600;
+      font-size: 0.94rem;
+    }
+
+    .bodega-city {
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    .meter-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      overflow: hidden;
+      margin: 10px 0 6px;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #0284c7, #38bdf8);
+      transition: width 0.25s ease;
+    }
+
+    .meter-fill.warn {
+      background: linear-gradient(90deg, #d97706, #f59e0b);
+    }
+
+    .meter-fill.full {
+      background: linear-gradient(90deg, #dc2626, #ef4444);
+    }
+
+    .meter-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 780px;
+    }
+
+    th, td {
+      padding: 11px 14px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.84rem;
+      vertical-align: middle;
+    }
+
+    th {
+      background: rgba(30, 41, 59, 0.7);
+      color: var(--text-secondary);
+      font-size: 0.74rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 600;
+    }
+
+    tbody tr:hover {
+      background: rgba(56, 189, 248, 0.04);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .st-CREADA { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; }
+    .st-EN_BODEGA { background: var(--warn-soft); color: #fcd34d; }
+    .st-EN_RUTA { background: var(--accent-soft); color: #7dd3fc; }
+    .st-ENTREGADO { background: var(--ok-soft); color: #6ee7b7; }
+    .st-DEVUELTO { background: var(--err-soft); color: #fca5a5; }
+
+    .inline-action {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .inline-action select {
+      width: auto;
+      padding: 5px 8px;
+      font-size: 0.78rem;
+    }
+
+    .section-gap {
+      margin-top: 22px;
+    }
+
+    .empty-row {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 22px !important;
+    }
+
+    @media (max-width: 640px) {
+      .topbar, .container {
+        padding: 16px;
+      }
+      .field-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">CP</div>
+      <div>
+        <div class="brand-title">CargoPulse DB <span class="mono" style="font-size:0.78rem; color:var(--accent); font-weight:500;">/ ms-envios</span></div>
+        <div class="brand-sub">Operación de Bodegas, Trazabilidad de Guías y Reglas en PostgreSQL</div>
+      </div>
+    </div>
+
+    <div class="controls-bar">
+      <div id="healthBadge" class="status-pill">
+        <span class="status-dot"></span>
+        <span id="healthText">Verificando...</span>
+      </div>
+      <input id="apiUrl" type="text" value="http://localhost:8001" aria-label="URL base de ms-envios" />
+      <button class="ghost sm" onclick="cargarTodo()">Sincronizar</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPIs -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Bodegas Activas</div>
+        <div id="kpiBodegas" class="kpi-value">0</div>
+        <div class="kpi-hint">Con control de aforo en BD</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ocupación Total</div>
+        <div id="kpiOcupacion" class="kpi-value">0 / 0</div>
+        <div class="kpi-hint">Unidades en bodegas</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Guías Registradas</div>
+        <div id="kpiGuias" class="kpi-value">0</div>
+        <div class="kpi-hint">Máquina de estados activa</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">En Ruta / Entregadas</div>
+        <div id="kpiEntregas" class="kpi-value">0 / 0</div>
+        <div class="kpi-hint">Trazabilidad auditada</div>
+      </div>
+    </section>
+
+    <!-- Consola de Respuesta / Excepciones -->
+    <section id="eventBanner" class="event-banner" role="status" aria-live="polite">
+      <div class="event-header">
+        <span id="eventTag" class="event-tag">EVENTO</span>
+        <button class="ghost sm" onclick="ocultarBanner()">Ocultar</button>
+      </div>
+      <pre id="eventMessage" class="event-message"></pre>
+    </section>
+
+    <!-- Acciones Operativas -->
+    <section class="actions-grid">
+      <!-- 1. Nueva Bodega -->
+      <div class="card">
+        <h2 class="card-title">Nueva Bodega</h2>
+        <p class="card-sub">Registra un centro logístico con límite máximo para probar <code>trg_control_aforo_bodega</code>.</p>
+        <div class="field-grid">
+          <div>
+            <label class="field-lbl" for="bodNombre">Nombre</label>
+            <input id="bodNombre" placeholder="Bodega Caribe" />
+          </div>
+          <div>
+            <label class="field-lbl" for="bodCiudad">Ciudad</label>
+            <input id="bodCiudad" placeholder="Barranquilla" />
+          </div>
+        </div>
+        <div class="field-grid">
+          <div>
+            <label class="field-lbl" for="bodCap">Capacidad máxima</label>
+            <input id="bodCap" type="number" min="1" value="3" />
+          </div>
+          <div style="display:flex; align-items:flex-end;">
+            <button style="width:100%;" onclick="crearBodega()">Crear Bodega</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Crear Guía -->
+      <div class="card">
+        <h2 class="card-title">Registrar Guía</h2>
+        <p class="card-sub">Inserta una guía y valida cupo disponible en la bodega de origen.</p>
+        <div class="field-grid">
+          <div>
+            <label class="field-lbl" for="guiaCodigo">Código rastreo</label>
+            <input id="guiaCodigo" placeholder="TRK-2026-01" />
+          </div>
+          <div>
+            <label class="field-lbl" for="guiaBodega">Bodega origen</label>
+            <select id="guiaBodega"></select>
+          </div>
+        </div>
+        <div class="field-grid">
+          <div>
+            <label class="field-lbl" for="guiaTransp">ID Transportista</label>
+            <input id="guiaTransp" type="number" min="1" value="10" />
+          </div>
+          <div>
+            <label class="field-lbl" for="guiaEstado">Estado inicial</label>
+            <select id="guiaEstado">
+              <option value="EN_BODEGA">EN_BODEGA</option>
+              <option value="CREADA">CREADA</option>
+            </select>
+          </div>
+        </div>
+        <div class="field-grid">
+          <div>
+            <label class="field-lbl" for="guiaPeso">Peso (kg)</label>
+            <input id="guiaPeso" type="number" step="0.1" min="0.1" value="5.0" />
+          </div>
+          <div>
+            <label class="field-lbl" for="guiaVol">Volumen (m³)</label>
+            <input id="guiaVol" type="number" step="0.01" min="0.001" value="0.04" />
+          </div>
+        </div>
+        <button class="emerald" style="width:100%;" onclick="crearGuia()">Crear Guía</button>
+      </div>
+
+      <!-- 3. Despacho Masivo + SLA -->
+      <div class="card">
+        <h2 class="card-title">Despacho de Lote &amp; SLA</h2>
+        <p class="card-sub">Ejecuta <code>sp_despachar_lote_bodega</code> o consulta <code>fn_porcentaje_cumplimiento</code>.</p>
+
+        <div class="field-grid">
+          <div>
+            <label class="field-lbl" for="despBodega">Bodega a despachar</label>
+            <select id="despBodega"></select>
+          </div>
+          <div>
+            <label class="field-lbl" for="despTransp">ID Transportista</label>
+            <input id="despTransp" type="number" min="1" value="10" />
+          </div>
+        </div>
+        <button class="ghost" style="width:100%;" onclick="despacharLote()">Despachar Lote a EN_RUTA</button>
+
+        <div class="sla-box">
+          <div>
+            <div class="field-lbl" style="margin-bottom:2px;">SLA Transportista #</div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <input id="slaTranspId" type="number" min="1" value="10" style="width:82px; padding:6px 8px;" />
+              <button class="sm" onclick="consultarCumplimiento()">Calcular SLA</button>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <div id="slaPct" class="sla-pct mono" style="color:var(--accent);">—</div>
+            <div id="slaDetalle" style="font-size:0.74rem; color:var(--text-secondary);">Sin consultar</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bodegas -->
+    <section class="card">
+      <h2 class="card-title">
+        <span>Bodegas y Capacidad</span>
+        <span class="mono" style="font-size:0.78rem; color:var(--text-secondary); font-weight:400;">GET /bodegas</span>
+      </h2>
+      <p class="card-sub">Monitoreo en tiempo real de ocupación frente a la capacidad máxima definida.</p>
+      <div id="bodegasGrid" class="bodegas-grid"></div>
+    </section>
+
+    <!-- Guías -->
+    <section class="card section-gap">
+      <h2 class="card-title">
+        <span>Guías de Envío</span>
+        <span class="mono" style="font-size:0.78rem; color:var(--text-secondary); font-weight:400;">PATCH /guias/{id}/estado</span>
+      </h2>
+      <p class="card-sub">Cambia el estado de una guía para validar transiciones permitidas o provocar excepciones de <code>trg_validar_estado_guia</code>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Código Rastreo</th>
+              <th>Bodega</th>
+              <th>Transportista</th>
+              <th>Peso / Vol</th>
+              <th>Estado</th>
+              <th>Transición</th>
+              <th>Trazabilidad</th>
+            </tr>
+          </thead>
+          <tbody id="guiasBody">
+            <tr><td colspan="8" class="empty-row">Cargando guías...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Historial -->
+    <section class="card section-gap">
+      <h2 class="card-title">
+        <span id="histTitle">Historial de Estados</span>
+        <span class="mono" style="font-size:0.78rem; color:var(--text-secondary); font-weight:400;">historial_estados</span>
+      </h2>
+      <p class="card-sub">Registro cronológico de cambios de estado, usuario de base de datos y observaciones.</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Estado Anterior</th>
+              <th>Estado Nuevo</th>
+              <th>Observación</th>
+              <th>Usuario BD</th>
+              <th>Fecha</th>
+            </tr>
+          </thead>
+          <tbody id="histBody">
+            <tr><td colspan="6" class="empty-row">Selecciona "Historial" en cualquier guía para inspeccionar su traza.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const ESTADOS = ["CREADA", "EN_BODEGA", "EN_RUTA", "ENTREGADO", "DEVUELTO"];
+    let guiaActivaHistorial = null;
+
+    const getBaseUrl = () => document.getElementById("apiUrl").value.trim().replace(/\/+$/, "");
+
+    function mostrarBanner(tipo, titulo, texto) {
+      const banner = document.getElementById("eventBanner");
+      const tag = document.getElementById("eventTag");
+      const msg = document.getElementById("eventMessage");
+      banner.className = `event-banner show ${tipo}`;
+      tag.textContent = titulo;
+      msg.textContent = texto;
+    }
+
+    function ocultarBanner() {
+      document.getElementById("eventBanner").className = "event-banner";
+    }
+
+    async function api(path, options = {}) {
+      const res = await fetch(`${getBaseUrl()}${path}`, {
+        headers: { "Content-Type": "application/json" },
+        ...options,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const detalle = typeof data.detail === "string"
+          ? data.detail
+          : JSON.stringify(data.detail || data, null, 2);
+        throw new Error(`HTTP ${res.status} — ${detalle}`);
+      }
+      return data;
+    }
+
+    async function verificarSalud() {
+      const badge = document.getElementById("healthBadge");
+      const textEl = document.getElementById("healthText");
+      try {
+        await api("/health");
+        badge.className = "status-pill online";
+        textEl.textContent = "ms-envios conectado";
+      } catch {
+        badge.className = "status-pill offline";
+        textEl.textContent = "Sin conexión";
+      }
+    }
+
+    function renderKPIs(bodegas, guias) {
+      document.getElementById("kpiBodegas").textContent = bodegas.length;
+      const ocup = bodegas.reduce((acc, b) => acc + Number(b.ocupacion_actual || 0), 0);
+      const cap = bodegas.reduce((acc, b) => acc + Number(b.capacidad_maxima || 0), 0);
+      document.getElementById("kpiOcupacion").textContent = `${ocup} / ${cap}`;
+
+      document.getElementById("kpiGuias").textContent = guias.length;
+      const enRuta = guias.filter((g) => g.estado_actual === "EN_RUTA").length;
+      const entregadas = guias.filter((g) => g.estado_actual === "ENTREGADO").length;
+      document.getElementById("kpiEntregas").textContent = `${enRuta} / ${entregadas}`;
+    }
+
+    function renderBodegas(bodegas) {
+      const grid = document.getElementById("bodegasGrid");
+      const selGuia = document.getElementById("guiaBodega");
+      const selDesp = document.getElementById("despBodega");
+
+      const prevGuia = selGuia.value;
+      const prevDesp = selDesp.value;
+
+      selGuia.innerHTML = "";
+      selDesp.innerHTML = "";
+
+      if (!bodegas.length) {
+        grid.innerHTML = `<div style="color:var(--text-muted); font-size:0.88rem;">No hay bodegas creadas todavía. Crea una en el panel superior.</div>`;
+        return;
+      }
+
+      grid.innerHTML = bodegas.map((b) => {
+        const ocup = Number(b.ocupacion_actual || 0);
+        const cap = Math.max(1, Number(b.capacidad_maxima || 1));
+        const pct = Math.min(100, Math.round((ocup / cap) * 100));
+        const fillClass = pct >= 100 ? "full" : pct >= 75 ? "warn" : "";
+
+        const opt = `<option value="${b.id_bodega}">#${b.id_bodega} · ${b.nombre} (${ocup}/${cap})</option>`;
+        selGuia.innerHTML += opt;
+        selDesp.innerHTML += opt;
+
+        return `
+          <div class="bodega-item">
+            <div class="bodega-top">
+              <div>
+                <div class="bodega-name">#${b.id_bodega} · ${b.nombre}</div>
+                <div class="bodega-city">${b.ciudad}</div>
+              </div>
+              <span class="badge st-EN_RUTA">${b.estado || "ACTIVA"}</span>
+            </div>
+            <div class="meter-track">
+              <div class="meter-fill ${fillClass}" style="width:${pct}%;"></div>
+            </div>
+            <div class="meter-meta mono">
+              <span>${ocup} / ${cap} cupos</span>
+              <span>${pct}%</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      if (prevGuia) selGuia.value = prevGuia;
+      if (prevDesp) selDesp.value = prevDesp;
+    }
+
+    function renderGuias(guias) {
+      const tbody = document.getElementById("guiasBody");
+      if (!guias.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="empty-row">No hay guías registradas todavía.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = guias.map((g) => {
+        const options = ESTADOS.map(
+          (st) => `<option value="${st}" ${st === g.estado_actual ? "selected" : ""}>${st}</option>`
+        ).join("");
+
+        return `
+          <tr>
+            <td class="mono">#${g.id_guia}</td>
+            <td class="mono"><strong>${g.codigo_rastreo}</strong></td>
+            <td class="mono">${g.id_bodega_origen ?? "—"}</td>
+            <td class="mono">#${g.id_transportista}</td>
+            <td class="mono">${g.peso_kg} kg · ${g.volumen_m3} m³</td>
+            <td><span class="badge st-${g.estado_actual}">${g.estado_actual}</span></td>
+            <td>
+              <div class="inline-action">
+                <select id="sel-estado-${g.id_guia}">${options}</select>
+                <button class="sm" onclick="cambiarEstado(${g.id_guia})">Actualizar</button>
+              </div>
+            </td>
+            <td>
+              <button class="ghost sm" onclick="verHistorial(${g.id_guia}, '${g.codigo_rastreo}')">Historial</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function cargarTodo() {
+      await verificarSalud();
+      try {
+        const [bodegas, guias] = await Promise.all([api("/bodegas"), api("/guias")]);
+        renderKPIs(bodegas, guias);
+        renderBodegas(bodegas);
+        renderGuias(guias);
+      } catch (err) {
+        mostrarBanner("err", "ERROR DE CONEXIÓN", err.message);
+      }
+    }
+
+    async function crearBodega() {
+      try {
+        const payload = {
+          nombre: document.getElementById("bodNombre").value.trim(),
+          ciudad: document.getElementById("bodCiudad").value.trim(),
+          capacidad_maxima: Number(document.getElementById("bodCap").value),
+        };
+        const res = await api("/bodegas", { method: "POST", body: JSON.stringify(payload) });
+        mostrarBanner("ok", "BODEGA CREADA", `Se creó la bodega #${res.id_bodega} (${res.nombre}) con capacidad ${res.capacidad_maxima}.`);
+        await cargarTodo();
+      } catch (err) {
+        mostrarBanner("err", "RECHAZADO POR VALIDACIÓN / BD", err.message);
+      }
+    }
+
+    async function crearGuia() {
+      try {
+        const payload = {
+          codigo_rastreo: document.getElementById("guiaCodigo").value.trim(),
+          id_bodega_origen: Number(document.getElementById("guiaBodega").value),
+          id_transportista: Number(document.getElementById("guiaTransp").value),
+          peso_kg: Number(document.getElementById("guiaPeso").value),
+          volumen_m3: Number(document.getElementById("guiaVol").value),
+          estado_actual: document.getElementById("guiaEstado").value,
+        };
+        const res = await api("/guias", { method: "POST", body: JSON.stringify(payload) });
+        mostrarBanner("ok", "GUÍA REGISTRADA", `Guía ${res.codigo_rastreo} (#${res.id_guia}) creada en estado ${res.estado_actual}.`);
+        await cargarTodo();
+      } catch (err) {
+        mostrarBanner("err", "TRIGGER / RESTRICCIÓN EN POSTGRESQL", err.message);
+      }
+    }
+
+    async function cambiarEstado(idGuia) {
+      try {
+        const nuevoEstado = document.getElementById(`sel-estado-${idGuia}`).value;
+        const res = await api(`/guias/${idGuia}/estado`, {
+          method: "PATCH",
+          body: JSON.stringify({ estado_actual: nuevoEstado }),
+        });
+        mostrarBanner("ok", "ESTADO ACTUALIZADO", `Guía ${res.codigo_rastreo} (#${res.id_guia}) pasó a ${res.estado_actual}.`);
+        await cargarTodo();
+        if (guiaActivaHistorial === idGuia) {
+          await verHistorial(idGuia, res.codigo_rastreo);
+        }
+      } catch (err) {
+        mostrarBanner("err", "BLOQUEADO POR TRIGGER DE MÁQUINA DE ESTADOS", err.message);
+      }
+    }
+
+    async function despacharLote() {
+      try {
+        const idBodega = Number(document.getElementById("despBodega").value);
+        const idTransp = Number(document.getElementById("despTransp").value);
+        const res = await api(`/bodegas/${idBodega}/despachar`, {
+          method: "POST",
+          body: JSON.stringify({ id_transportista: idTransp }),
+        });
+        mostrarBanner("ok", "PROCEDIMIENTO EJECUTADO", `${res.mensaje} (Bodega #${idBodega}, Transportista #${idTransp}).`);
+        await cargarTodo();
+      } catch (err) {
+        mostrarBanner("err", "ERROR EN PROCEDIMIENTO sp_despachar_lote_bodega", err.message);
+      }
+    }
+
+    async function consultarCumplimiento() {
+      const pctEl = document.getElementById("slaPct");
+      const detEl = document.getElementById("slaDetalle");
+      try {
+        const idTransp = Number(document.getElementById("slaTranspId").value);
+        const data = await api(`/transportistas/${idTransp}/cumplimiento`);
+        const pct = Number(data.porcentaje_cumplimiento ?? 0).toFixed(2);
+        pctEl.textContent = `${pct}%`;
+        pctEl.style.color = Number(pct) >= 80 ? "var(--ok)" : Number(pct) >= 50 ? "var(--warn)" : "var(--err)";
+        detEl.textContent = `Transportista #${data.id_transportista}`;
+        mostrarBanner("ok", "FUNCIÓN SLA EJECUTADA", `fn_porcentaje_cumplimiento(${data.id_transportista}) => ${pct}%`);
+      } catch (err) {
+        pctEl.textContent = "Error";
+        pctEl.style.color = "var(--err)";
+        mostrarBanner("err", "ERROR AL CONSULTAR SLA", err.message);
+      }
+    }
+
+    async function verHistorial(idGuia, codigo) {
+      guiaActivaHistorial = idGuia;
+      try {
+        const rows = await api(`/guias/${idGuia}/historial`);
+        document.getElementById("histTitle").textContent = `Historial de Estados · ${codigo} (#${idGuia})`;
+        const tbody = document.getElementById("histBody");
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="6" class="empty-row">Sin registros en historial_estados para esta guía.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = rows.map((r) => `
+          <tr>
+            <td class="mono">#${r.id_historial}</td>
+            <td>${r.estado_anterior ? `<span class="badge st-${r.estado_anterior}">${r.estado_anterior}</span>` : '<span style="color:var(--text-muted);">INICIO</span>'}</td>
+            <td><span class="badge st-${r.estado_nuevo}">${r.estado_nuevo}</span></td>
+            <td>${r.observacion ?? "—"}</td>
+            <td class="mono">${r.usuario_bd ?? "—"}</td>
+            <td class="mono">${r.fecha_cambio ? new Date(r.fecha_cambio).toLocaleString() : "—"}</td>
+          </tr>
+        `).join("");
+      } catch (err) {
+        mostrarBanner("err", "ERROR AL CARGAR HISTORIAL", err.message);
+      }
+    }
+
+    cargarTodo();
+  </script>
+</body>
+</html>
