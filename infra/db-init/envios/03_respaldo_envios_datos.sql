@@ -7,7 +7,7 @@ ALTER TABLE public.guias DISABLE TRIGGER trg_control_aforo_bodega;
 -- PostgreSQL database dump
 --
 
-\restrict 8wsao6a9OlnJ84YBmW4zCLlrxep8VF9bGKkJr0NTnfoY4NUphhBf6DyU6DIP2TL
+\restrict Q6ZpjBpQ9IKBMtfraKtyIC0jJkTZ7ZniDOyRQ7llBH1En96qNXSptvS89BJqhOZ
 
 -- Dumped from database version 16.16
 -- Dumped by pg_dump version 16.16
@@ -27,10 +27,10 @@ SET row_security = off;
 -- Data for Name: bodegas; Type: TABLE DATA; Schema: public; Owner: dba_admin
 --
 
-INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (2, 'Bodega Centro', 'Barranquilla', 2, 0, 'ACTIVA') ON CONFLICT DO NOTHING;
-INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (4, 'Bodega Miramar', 'Barranquilla', 2, 0, 'ACTIVA') ON CONFLICT DO NOTHING;
-INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (3, 'Bodega Sur', 'Barranquilla', 10, 0, 'ACTIVA') ON CONFLICT DO NOTHING;
 INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (1, 'Bodega Norte', 'Barranquilla', 50, 1, 'ACTIVA') ON CONFLICT DO NOTHING;
+INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (2, 'Bodega Centro', 'Barranquilla', 2, 2, 'ACTIVA') ON CONFLICT DO NOTHING;
+INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (4, 'Bodega Miramar', 'Barranquilla', 2, 2, 'ACTIVA') ON CONFLICT DO NOTHING;
+INSERT INTO public.bodegas (id_bodega, nombre, ciudad, capacidad_maxima, ocupacion_actual, estado) VALUES (3, 'Bodega Sur', 'Barranquilla', 10, 2, 'ACTIVA') ON CONFLICT DO NOTHING;
 
 
 --
@@ -52,6 +52,13 @@ INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_d
 INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (16, 'TRK-6', 1, 4, 10, 6.00, 0.050, 'EN_RUTA', '2026-11-28 17:15:16.193794', NULL, NULL) ON CONFLICT DO NOTHING;
 INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (15, 'TRK-2', 1, 1, 10, 6.00, 0.050, 'EN_RUTA', '2026-11-28 17:14:58.873317', NULL, NULL) ON CONFLICT DO NOTHING;
 INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (14, 'TRK-1', 1, 2, 10, 6.00, 0.050, 'EN_RUTA', '2026-11-28 17:14:55.396271', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (25, 'TKR-0069', 3, NULL, 15, 5.00, 0.040, 'EN_BODEGA', '2026-11-29 01:25:40.883513', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (21, 'TKR-0145', 4, NULL, 12, 5.00, 0.040, 'EN_BODEGA', '2026-11-29 01:25:01.991035', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (20, 'TKR-0129', 4, NULL, 13, 5.00, 0.040, 'EN_BODEGA', '2026-11-29 01:24:54.493582', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (19, 'TKR-2453', 2, NULL, 1, 5.00, 0.040, 'EN_BODEGA', '2026-11-29 01:24:32.318031', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (18, 'TKR-2356', 2, NULL, 9, 5.00, 0.040, 'EN_BODEGA', '2026-11-29 01:24:19.692837', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (17, 'TKR-2342', 3, NULL, 2, 5.00, 0.040, 'EN_BODEGA', '2026-11-29 01:24:10.980669', NULL, NULL) ON CONFLICT DO NOTHING;
+INSERT INTO public.guias (id_guia, codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual, fecha_creacion, fecha_entrega_estimada, fecha_entrega_real) VALUES (26, 'TKR-0234', 3, NULL, 1, 59.00, 10.000, 'EN_RUTA', '2026-11-29 01:25:57.264507', NULL, NULL) ON CONFLICT DO NOTHING;
 
 
 --
@@ -106,6 +113,21 @@ INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, es
 INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (46, 16, 'EN_BODEGA', 'EN_RUTA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:03:44.495634') ON CONFLICT DO NOTHING;
 INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (47, 15, 'EN_BODEGA', 'EN_RUTA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:03:44.495634') ON CONFLICT DO NOTHING;
 INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (48, 14, 'EN_BODEGA', 'EN_RUTA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:03:44.495634') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (49, 17, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:24:10.980669') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (50, 18, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:24:19.692837') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (51, 19, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:24:32.318031') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (52, 20, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:24:54.493582') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (53, 21, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:25:01.991035') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (54, 25, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:25:40.883513') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (55, 26, NULL, 'CREADA', 'Creacion inicial de guia', 'usr_ms_envios', '2026-11-29 01:25:57.264507') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (56, 25, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:26:24.208492') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (57, 21, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:26:25.008331') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (58, 20, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:26:25.833826') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (59, 19, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:26:26.669865') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (60, 18, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:26:27.348871') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (61, 17, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:26:28.054556') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (62, 26, 'CREADA', 'EN_BODEGA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:27:32.446604') ON CONFLICT DO NOTHING;
+INSERT INTO public.historial_estados (id_historial, id_guia, estado_anterior, estado_nuevo, observacion, usuario_bd, fecha_cambio) VALUES (63, 26, 'EN_BODEGA', 'EN_RUTA', 'Cambio validado por trigger', 'usr_ms_envios', '2026-11-29 01:27:48.1021') ON CONFLICT DO NOTHING;
 
 
 --
@@ -119,21 +141,21 @@ SELECT pg_catalog.setval('public.bodegas_id_bodega_seq', 5, true);
 -- Name: guias_id_guia_seq; Type: SEQUENCE SET; Schema: public; Owner: dba_admin
 --
 
-SELECT pg_catalog.setval('public.guias_id_guia_seq', 16, true);
+SELECT pg_catalog.setval('public.guias_id_guia_seq', 26, true);
 
 
 --
 -- Name: historial_estados_id_historial_seq; Type: SEQUENCE SET; Schema: public; Owner: dba_admin
 --
 
-SELECT pg_catalog.setval('public.historial_estados_id_historial_seq', 48, true);
+SELECT pg_catalog.setval('public.historial_estados_id_historial_seq', 63, true);
 
 
 --
 -- PostgreSQL database dump complete
 --
 
-\unrestrict 8wsao6a9OlnJ84YBmW4zCLlrxep8VF9bGKkJr0NTnfoY4NUphhBf6DyU6DIP2TL
+\unrestrict Q6ZpjBpQ9IKBMtfraKtyIC0jJkTZ7ZniDOyRQ7llBH1En96qNXSptvS89BJqhOZ
 
 
 ALTER TABLE public.guias ENABLE TRIGGER trg_control_aforo_bodega;
