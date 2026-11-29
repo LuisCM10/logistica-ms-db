@@ -301,6 +301,77 @@ progress::-webkit-progress-value { background: #4370e1; border-radius: 999px; }
 .module-placeholder { padding: clamp(23px, 4vw, 44px); }
 .module-placeholder .metric-icon { margin-bottom: 15px; width: 48px; height: 48px; }
 
+.button--danger { border-color: #b4233a; background: #b4233a; color: #fff; }
+.button--danger:hover:not(:disabled) { border-color: #921b2f; background: #921b2f; }
+
+.rbac-console { display: grid; gap: 16px; padding: 0 18px 18px; }
+.rbac-result {
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f8faff;
+}
+.rbac-result--blocked { border-color: #efbec5; background: #fff1f3; color: #8f2335; }
+.rbac-result--allowed { border-color: #c2e5d4; background: #effaf4; color: #176448; }
+.rbac-result-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.rbac-result-title { display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: .88rem; }
+.rbac-code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #142239;
+  color: #f3f7ff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .8rem;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+.rbac-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.rbac-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .75);
+  border: 1px solid currentColor;
+  font-size: .73rem;
+  font-weight: 660;
+}
+
+.db-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 0 18px 14px; }
+.db-tabs .button[aria-pressed="true"] { border-color: var(--blue); background: #ebf2ff; color: var(--blue-deep); }
+.db-identity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 11px 18px;
+  border-top: 1px solid var(--line);
+  background: #f8faff;
+  font-size: .8rem;
+  color: var(--muted);
+}
+.db-identity strong { color: var(--ink); }
+
+.perm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 20px;
+  font-size: .72rem;
+  font-weight: 720;
+  white-space: nowrap;
+}
+.perm-pill--allow { background: #e7f6ed; color: #166b47; }
+.perm-pill--deny { background: #fcebed; color: #9a3544; }
+.audit-table { min-width: 820px; }
+.matrix-table { min-width: 620px; }
+
 .alert {
   position: fixed;
   z-index: 7;

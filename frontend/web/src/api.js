@@ -24,7 +24,12 @@ export async function requestApi(path, { role, method = 'GET', body, signal } = 
   }
 
   const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(errorMessage(payload, response.status));
+  if (!response.ok) {
+    const error = new Error(errorMessage(payload, response.status));
+    error.status = response.status;
+    error.payload = payload;
+    throw error;
+  }
   if (payload === null) throw new Error('La API devolvió una respuesta inesperada.');
   return payload;
 }
