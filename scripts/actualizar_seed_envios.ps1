@@ -24,13 +24,12 @@ $FinRestauracion = @(
     'COMMIT;'
 )
 
-# Verifica que el contenedor exista y este corriendo
 $estadoContenedor = docker ps --filter "name=^/${ContenedorBD}$" --format "{{.Names}}"
 if (-not $estadoContenedor) {
     throw "El contenedor '$ContenedorBD' no esta en ejecucion. Levanta primero Docker Compose."
 }
 
-$rutaAbsoluta = (Resolve-Path ".").Path + "\infra\db-init\envios\03_respaldo_envios_datos.sql"
+$rutaAbsoluta = Join-Path (Get-Location).Path "infra\db-init\envios\03_respaldo_envios_datos.sql"
 $utf8SinBom = [System.Text.UTF8Encoding]::new($false)
 
 if ($Restaurar) {
@@ -39,9 +38,16 @@ if ($Restaurar) {
     }
 
     Write-Host "Restaurando '$RutaSalida' en $ContenedorBD ($NombreBD)..." -ForegroundColor Cyan
-    docker exec $ContenedorBD psql -v ON_ERROR_STOP=1 -U $UsuarioBD -d $NombreBD -f /docker-entrypoint-initdb.d/03_respaldo_envios_datos.sql
-    if ($LASTEXITCODE -ne 0) {
-        throw "La restauracion fallo. Revisa el error de PostgreSQL."
+    try {
+        Get-Content -Raw $RutaSalida | docker exec -i $ContenedorBD psql -v ON_ERROR_STOP=1 -U $UsuarioBD -d $NombreBD
+        if ($LASTEXITCODE -ne 0) {
+            throw "La restauracion fallo. Revisa el error de PostgreSQL."
+        }
+    }
+    catch {
+        Write-Host "Asegurando que trg_control_aforo_bodega quede habilitado tras el fallo..." -ForegroundColor Yellow
+        docker exec $ContenedorBD psql -U $UsuarioBD -d $NombreBD -c "ALTER TABLE public.guias ENABLE TRIGGER trg_control_aforo_bodega;" | Out-Null
+        throw
     }
 
     Write-Host "Restauracion completada." -ForegroundColor Green
@@ -55,10 +61,20 @@ if ($LASTEXITCODE -ne 0 -or -not $sqlDump) {
     throw "pg_dump no pudo generar el respaldo. Revisa la base de datos o el contenedor."
 }
 
-# pg_dump ya incluye los valores de las secuencias.
-$contenidoFinal = $InicioRestauracion + @($sqlDump) + $FinRestauracion
+# Convierte las sentencias INSERT INTO ...; en INSERT INTO ... ON CONFLICT DO NOTHING;
+# Nota: pg_dump con --inserts emite un INSERT por fila terminado en ';'
+$sqlIdempotente = $sqlDump | ForEach-Object {
+    if ($_ -match '^INSERT INTO\s+.*$') {
+        $_ -replace ';\s*$', ' ON CONFLICT DO NOTHING;'
+    }
+    else {
+        $_
+    }
+}
+
+$contenidoFinal = $InicioRestauracion + @($sqlIdempotente) + $FinRestauracion
 [System.IO.File]::WriteAllLines($rutaAbsoluta, $contenidoFinal, $utf8SinBom)
-Write-Host "Archivo de respaldo actualizado: $RutaSalida" -ForegroundColor Green
+Write-Host "Archivo de respaldo idempotente actualizado: $RutaSalida" -ForegroundColor Green
 
 if ($SinGit) {
     Write-Host "Modo -SinGit activado: se omite commit y push." -ForegroundColor Yellow
@@ -78,4 +94,4 @@ Write-Host "3. Haciendo commit y push..." -ForegroundColor Cyan
 git commit -m $MensajeCommit
 git push
 
-Write-Host "Listo: respaldo con secuencias sincronizadas y subido a Git." -ForegroundColor Green
+Write-Host "Listo: respaldo idempotente actualizado y subido a Git." -ForegroundColor Green
