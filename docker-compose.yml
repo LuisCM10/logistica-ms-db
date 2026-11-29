@@ -61,13 +61,37 @@ services:
       DB_NAME: ${POSTGRES_DB_ENVIOS:?Define POSTGRES_DB_ENVIOS en .env}
       DB_USER: ${USR_MS_ENVIOS:?Define USR_MS_ENVIOS en .env}
       DB_PASSWORD: ${PASS_MS_ENVIOS:?Define PASS_MS_ENVIOS en .env}
-      LIQUIDACION_URL: ${LIQUIDACION_URL:-http://ms-liquidacion:8002}
+      LIQUIDACION_URL: ${LIQUIDACION_URL:-http://ms-liquidacion:8000}
       UVICORN_ROOT_PATH: /api/envios
     depends_on:
       db-envios:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - red_backend_bd
+      - red_frontend
+
+  ms-incidencias:
+    build: ./services/ms-incidencias
+    container_name: ms-incidencias
+    restart: unless-stopped
+    environment:
+      DB_HOST: db-incidencias
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB_INCIDENCIAS:?Define POSTGRES_DB_INCIDENCIAS en .env}
+      DB_USER: ${USR_MS_INCIDENCIAS:?Define USR_MS_INCIDENCIAS en .env}
+      DB_PASSWORD: ${PASS_MS_INCIDENCIAS:?Define PASS_MS_INCIDENCIAS en .env}
+      LIQUIDACION_URL: ${LIQUIDACION_URL:-http://ms-liquidacion:8000}
+      UVICORN_ROOT_PATH: /api/incidencias
+    depends_on:
+      db-incidencias:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
       interval: 5s
       timeout: 5s
       retries: 10
