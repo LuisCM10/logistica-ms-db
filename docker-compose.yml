@@ -75,6 +75,43 @@ services:
       - red_backend_bd
       - red_frontend
 
+  ms-auditoria:
+    build: ./services/ms-auditoria
+    container_name: ms-auditoria
+    restart: unless-stopped
+    environment:
+      DB_PORT: "5432"
+      DB_ENVIOS_HOST: db-envios
+      DB_ENVIOS_NAME: ${POSTGRES_DB_ENVIOS:?Define POSTGRES_DB_ENVIOS en .env}
+      DB_LIQUIDACION_HOST: db-liquidacion
+      DB_LIQUIDACION_NAME: ${POSTGRES_DB_LIQUIDACION:?Define POSTGRES_DB_LIQUIDACION en .env}
+      DB_INCIDENCIAS_HOST: db-incidencias
+      DB_INCIDENCIAS_NAME: ${POSTGRES_DB_INCIDENCIAS:?Define POSTGRES_DB_INCIDENCIAS en .env}
+      USR_AUDITOR: ${USR_AUDITOR:?Define USR_AUDITOR en .env}
+      PASS_AUDITOR: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
+      USR_MS_ENVIOS: ${USR_MS_ENVIOS:?Define USR_MS_ENVIOS en .env}
+      PASS_MS_ENVIOS: ${PASS_MS_ENVIOS:?Define PASS_MS_ENVIOS en .env}
+      USR_MS_LIQUIDACION: ${USR_MS_LIQUIDACION:?Define USR_MS_LIQUIDACION en .env}
+      PASS_MS_LIQUIDACION: ${PASS_MS_LIQUIDACION:?Define PASS_MS_LIQUIDACION en .env}
+      USR_MS_INCIDENCIAS: ${USR_MS_INCIDENCIAS:?Define USR_MS_INCIDENCIAS en .env}
+      PASS_MS_INCIDENCIAS: ${PASS_MS_INCIDENCIAS:?Define PASS_MS_INCIDENCIAS en .env}
+      UVICORN_ROOT_PATH: /api/auditoria
+    depends_on:
+      db-envios:
+        condition: service_healthy
+      db-liquidacion:
+        condition: service_healthy
+      db-incidencias:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - red_backend_bd
+      - red_frontend
+
   frontend:
     build: ./frontend
     container_name: frontend-envios

@@ -129,7 +129,7 @@ export default function App() {
             >
               <RefreshCw size={17} className={envios.loading ? 'spinning' : ''} aria-hidden="true" />
             </button>
-            <label className="role-field" title="Perfil enviado a la API. Permisos pendientes de integración.">
+            <label className="role-field" title="Perfil RBAC activo enviado en cabecera X-DB-Role a los microservicios.">
               <ShieldCheck size={17} aria-hidden="true" />
               <span>Perfil</span>
               <select aria-label="Perfil solicitado" value={role} onChange={changeRole}>
@@ -145,7 +145,7 @@ export default function App() {
             <Route path="/envios" element={<Envios key={role} envios={envios} notify={setAlert} />} />
             <Route path="/liquidaciones" element={<Liquidaciones />} />
             <Route path="/incidencias" element={<Incidencias />} />
-            <Route path="/auditoria" element={<Auditoria />} />
+            <Route path="/auditoria" element={<Auditoria key={role} role={role} request={request} notify={setAlert} />} />
             <Route path="*" element={<><h1>Página no encontrada</h1><Link to="/">Volver a Inicio</Link></>} />
           </Routes>
         </main>
