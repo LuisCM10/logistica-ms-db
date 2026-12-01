@@ -75,6 +75,31 @@ services:
       - red_backend_bd
       - red_frontend
 
+  ms-liquidacion:
+    build: ./services/ms-liquidacion
+    container_name: ms-liquidacion
+    restart: unless-stopped
+    environment:
+      DB_HOST: db-liquidacion
+      DB_PORT: "5432"
+      DB_NAME: ${POSTGRES_DB_LIQUIDACION:?Define POSTGRES_DB_LIQUIDACION en .env}
+      DB_USER: ${USR_MS_LIQUIDACION:?Define USR_MS_LIQUIDACION en .env}
+      DB_PASSWORD: ${PASS_MS_LIQUIDACION:?Define PASS_MS_LIQUIDACION en .env}
+      USR_AUDITOR: ${USR_AUDITOR:?Define USR_AUDITOR en .env}
+      PASS_AUDITOR: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
+      UVICORN_ROOT_PATH: /api/liquidacion
+    depends_on:
+      db-liquidacion:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=3).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - red_backend_bd
+      - red_frontend
+
   ms-incidencias:
     build: ./services/ms-incidencias
     container_name: ms-incidencias
