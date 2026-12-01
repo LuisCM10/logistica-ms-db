@@ -143,7 +143,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Inicio envios={envios} />} />
             <Route path="/envios" element={<Envios key={role} envios={envios} notify={setAlert} />} />
-            <Route path="/liquidaciones" element={<Liquidaciones />} />
+            <Route path="/liquidaciones" element={<Liquidaciones key={role} role={role} request={request} notify={setAlert} />} />
             <Route path="/incidencias" element={<Incidencias />} />
             <Route path="/auditoria" element={<Auditoria key={role} role={role} request={request} notify={setAlert} />} />
             <Route path="*" element={<><h1>Página no encontrada</h1><Link to="/">Volver a Inicio</Link></>} />

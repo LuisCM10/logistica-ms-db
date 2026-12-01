@@ -241,6 +241,12 @@ tbody tr:hover { background: #f8faff; }
 .state-badge--en_ruta { background: #e7efff; color: #284fae; }
 .state-badge--entregado { background: #e7f6ed; color: #166b47; }
 .state-badge--devuelto { background: #fcebed; color: #9a3544; }
+.state-badge--pendiente { background: #fff0d6; color: #805313; }
+.state-badge--retenido { background: #fcebed; color: #9a3544; }
+.state-badge--liquidado { background: #e7f6ed; color: #166b47; }
+.state-badge--borrador { background: #eaf0f8; color: #3d536f; }
+.state-badge--aprobada { background: #e7efff; color: #284fae; }
+.state-badge--pagada { background: #e7f6ed; color: #166b47; }
 .empty { padding: 23px 16px; color: var(--soft); font-size: .84rem; text-align: center; }
 
 .warehouse-list { padding: 0 18px 5px; }
@@ -278,10 +284,41 @@ progress::-webkit-progress-value { background: #4370e1; border-radius: 999px; }
 .button--small { min-height: 31px; gap: 5px; padding: 5px 7px; font-size: .75rem; }
 .operations { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .operations [aria-expanded="true"]:not(.button--primary) { border-color: #95b2f2; background: #ebf2ff; color: var(--blue-deep); }
-.operation-panel { scroll-margin-top: calc(var(--header) + 14px); }
+.operation-panel { overflow: visible; scroll-margin-top: calc(var(--header) + 14px); }
 .operation-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 14px; padding: 0 18px 18px; }
 .operation-form > .button { justify-self: start; }
-.field { display: grid; gap: 6px; color: #465773; font-size: .8rem; font-weight: 670; }
+.field { position: relative; display: grid; gap: 6px; color: #465773; font-size: .8rem; font-weight: 670; }
+.field-hint { color: var(--soft); font-size: .72rem; font-weight: 500; }
+.autocomplete { position: relative; }
+.autocomplete-list {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 190px;
+  overflow-y: auto;
+  border: 1px solid #c7d6ea;
+  border-radius: 8px;
+  background: var(--white);
+  box-shadow: 0 10px 24px #1829441f;
+}
+.autocomplete-option {
+  display: block;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: .84rem;
+  font-weight: 560;
+  text-align: left;
+}
+.autocomplete-option:hover, .autocomplete-option:focus-visible { background: #edf3ff; color: var(--blue-deep); }
 .field input, .field select, .row-form select {
   width: 100%;
   min-width: 0;
