@@ -91,3 +91,4 @@ def historial_guia(id_guia: int, db: Session = Depends(get_db)):
         {"id_guia": id_guia},
     ).mappings().all()
     return [dict(r) for r in rows]
+

@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     DB_NAME: str = "db_envios"
     DB_USER: str = "usr_ms_envios"
     DB_PASSWORD: str
-    LIQUIDACION_URL: str = "http://ms-liquidacion:8002"
+    LIQUIDACION_URL: str = "http://ms-liquidacion:8000"
 
     @property
     def database_url(self) -> URL:
