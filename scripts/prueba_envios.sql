@@ -1,25 +1,31 @@
--- 1. Crear bodega con capacidad pequeña (ej. 2) para probar aforo rápido
-INSERT INTO bodegas (nombre, ciudad, capacidad_maxima)
-VALUES ('Bodega Centro', 'Barranquilla', 2)
-RETURNING *;
-
--- 2. Insertar 2 guías en bodega 1 (debe funcionar; ocupación pasa a 2)
-INSERT INTO guias (codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual)
-VALUES
-  ('TRK-001', 1, 1, 10, 5.5, 0.04, 'EN_BODEGA'),
-  ('TRK-002', 1, 1, 10, 3.0, 0.02, 'EN_BODEGA');
-
--- 3. Intentar insertar una 3ra guía (debe fallar por trg_control_aforo_bodega)
-INSERT INTO guias (codigo_rastreo, id_bodega_origen, id_bodega_destino, id_transportista, peso_kg, volumen_m3, estado_actual)
-VALUES ('TRK-003', 1, 1, 10, 2.0, 0.01, 'EN_BODEGA');
-
--- 4. Despachar lote en bodega 1 (pasa TRK-001 y TRK-002 a EN_RUTA y libera cupo)
-CALL sp_despachar_lote_bodega(1, 10);
-
--- 5. Intentar transición inválida desde EN_RUTA a CREADA (debe fallar por trg_validar_estado_guia)
-UPDATE guias SET estado_actual = 'CREADA' WHERE codigo_rastreo = 'TRK-001';
-
--- 6. Entregar guía y consultar cumplimiento del transportista 10
-UPDATE guias SET estado_actual = 'ENTREGADO' WHERE codigo_rastreo = 'TRK-001';
-SELECT fn_porcentaje_cumplimiento(10);
-SELECT * FROM historial_estados ORDER BY id_historial DESC;
+\set ON_ERROR_STOP on
+BEGIN;
+DO $$
+DECLARE b int; a int; c int; pref text := 'TEST-'||txid_current()||'-';
+BEGIN
+ INSERT INTO bodegas(nombre,ciudad,capacidad_maxima) VALUES('Prueba transaccional','Barranquilla',2) RETURNING id_bodega INTO b;
+ INSERT INTO guias(codigo_rastreo,id_bodega_origen,id_bodega_destino,id_transportista,peso_kg,volumen_m3,estado_actual,fecha_entrega_estimada)
+ VALUES(pref||'A',b,b,1,1,0.004,'EN_BODEGA',now()+interval '1 day') RETURNING id_guia INTO a;
+ INSERT INTO guias(codigo_rastreo,id_bodega_origen,id_bodega_destino,id_transportista,peso_kg,volumen_m3,estado_actual,fecha_entrega_estimada)
+ VALUES(pref||'B',b,b,1,1,0.004,'EN_BODEGA',now()+interval '1 day') RETURNING id_guia INTO c;
+ BEGIN
+ INSERT INTO guias(codigo_rastreo,id_bodega_origen,id_bodega_destino,id_transportista,peso_kg,volumen_m3,estado_actual,fecha_entrega_estimada)
+ VALUES(pref||'C',b,b,1,1,0.004,'EN_BODEGA',now()+interval '1 day');
+ RAISE EXCEPTION 'TEST FAIL: aceptó sobreaforo' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM NOT LIKE 'Bodega % sin capacidad%' THEN RAISE; END IF; END;
+ UPDATE guias SET estado_actual='DEVUELTO' WHERE id_guia=a;
+ IF (SELECT ocupacion_actual FROM bodegas WHERE id_bodega=b)<>1 THEN RAISE EXCEPTION 'No libera devolución'; END IF;
+ CALL sp_despachar_lote_bodega(b,1);
+ IF (SELECT ocupacion_actual FROM bodegas WHERE id_bodega=b)<>0 THEN RAISE EXCEPTION 'No libera despacho'; END IF;
+ UPDATE guias SET estado_actual='EN_BODEGA' WHERE id_guia=c;
+ IF (SELECT ocupacion_actual FROM bodegas WHERE id_bodega=b)<>1 THEN RAISE EXCEPTION 'No reserva retorno'; END IF;
+ UPDATE guias SET estado_actual='EN_RUTA' WHERE id_guia=c;
+ UPDATE guias SET estado_actual='ENTREGADO' WHERE id_guia=c;
+ IF NOT EXISTS (SELECT 1 FROM entregas_pendientes WHERE id_guia=c AND NOT sincronizada) THEN RAISE EXCEPTION 'No encola entrega'; END IF;
+ BEGIN
+ UPDATE guias SET estado_actual='EN_RUTA' WHERE id_guia=a;
+ RAISE EXCEPTION 'TEST FAIL: reabrió devuelta' USING ERRCODE='XX000';
+ EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Guía en estado terminal' THEN RAISE; END IF; END;
+ RAISE NOTICE 'PASS: aforo, devolución, retorno, estados y evento de entrega';
+END $$;
+ROLLBACK;

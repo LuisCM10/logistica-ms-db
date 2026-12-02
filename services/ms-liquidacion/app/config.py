@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     DB_NAME: str = "db_liquidacion"
     DB_USER: str = "usr_ms_liquidacion"
     DB_PASSWORD: str
+    INTERNAL_TOKEN: str = "cargopulse-local-demo"
+    ENVIOS_URL: str = "http://ms-envios:8001"
     USR_AUDITOR: str | None = None
     PASS_AUDITOR: str | None = None
 

@@ -33,5 +33,15 @@ GRANT ALL PRIVILEGES ON SCHEMA public TO rol_admin_dba;
 GRANT USAGE ON SCHEMA public TO rol_app_escritura, rol_auditor_lectura;
 
 -- Permite ejecutar triggers y funciones futuras creadas en 03_objetos.sql
-ALTER DEFAULT PRIVILEGES FOR ROLE dba_admin IN SCHEMA public
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT EXECUTE ON FUNCTIONS TO rol_app_escritura;
+
+-- Configura contraseñas técnicas desde el entorno de Docker durante el primer arranque.
+\getenv app_db_password APP_DB_PASSWORD
+\getenv auditor_db_password AUDITOR_DB_PASSWORD
+\if :{?app_db_password}
+ALTER ROLE usr_ms_incidencias PASSWORD :'app_db_password';
+\endif
+\if :{?auditor_db_password}
+ALTER ROLE usr_auditor PASSWORD :'auditor_db_password';
+\endif

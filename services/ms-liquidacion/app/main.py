@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.db import get_app_db
-from app.routers import liquidaciones, ordenes, tarifas
+from app.routers import liquidaciones, ordenes, tarifas, integracion
 
 app = FastAPI(
     title="Liquidacion - Tarifas y Finanzas",
@@ -35,3 +35,8 @@ def health(db: Session = Depends(get_app_db)):
 app.include_router(tarifas.router)
 app.include_router(ordenes.router)
 app.include_router(liquidaciones.router)
+
+app.include_router(integracion.router)
+
+from app.auth import install_auth
+install_auth(app)

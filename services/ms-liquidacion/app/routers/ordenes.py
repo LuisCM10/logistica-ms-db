@@ -37,9 +37,11 @@ def listar_ordenes(
                     o.monto_bono,
                     (o.valor_flete + o.monto_bono - o.monto_multa)::NUMERIC(12,2) AS neto_orden,
                     o.estado_pago,
-                    o.id_liquidacion
+                    o.id_liquidacion, o.retencion_manual, o.multa_incidencias,
+                    COALESCE(i.pendiente,false) AS sincronizacion_pendiente, COALESCE(i.bloqueada,false) AS incidencia_bloqueante
                 FROM ordenes_pago_envio o
                 JOIN transportistas t ON t.id_transportista = o.id_transportista
+                LEFT JOIN incidencia_estado i ON i.codigo_rastreo=o.codigo_rastreo
                 {where_sql}
                 ORDER BY o.id_orden DESC
             """),
@@ -52,67 +54,25 @@ def listar_ordenes(
 
 @router.post("", status_code=201)
 def crear_orden(payload: OrdenCreate, db: Session = Depends(get_db)):
+    if payload.valor_flete is not None or payload.monto_multa or payload.monto_bono:
+        raise HTTPException(400,"El valor de la orden se calcula automáticamente desde la guía y sus incidencias")
+    from urllib.parse import quote
+    from app.internal import call
+    from app.config import settings
+    from app.routers.integracion import crear_desde_entrega
+    guia=call("GET",settings.ENVIOS_URL+"/internal/guias/"+quote(payload.codigo_rastreo.strip(),safe=""))
+    if guia['estado_actual']!='ENTREGADO' or guia['id_transportista']!=payload.id_transportista:
+        raise HTTPException(409,"La guía debe estar entregada y pertenecer al transportista")
     try:
-        valor_flete = payload.valor_flete
-        if valor_flete is None:
-            if (
-                payload.origen_ciudad
-                and payload.destino_ciudad
-                and payload.peso_kg is not None
-                and payload.volumen_m3 is not None
-            ):
-                valor_flete = db.execute(
-                    text("""
-                        SELECT fn_calcular_flete(
-                            CAST(:origen AS VARCHAR),
-                            CAST(:destino AS VARCHAR),
-                            CAST(:peso_kg AS NUMERIC),
-                            CAST(:volumen_m3 AS NUMERIC)
-                        )
-                    """),
-                    {
-                        "origen": payload.origen_ciudad.strip(),
-                        "destino": payload.destino_ciudad.strip(),
-                        "peso_kg": payload.peso_kg,
-                        "volumen_m3": payload.volumen_m3,
-                    },
-                ).scalar_one()
-            else:
-                raise HTTPException(
-                    status_code=400,
-                    detail="Debe enviar valor_flete o los datos de ruta (origen_ciudad, destino_ciudad, peso_kg, volumen_m3).",
-                )
-
-        row = db.execute(
-            text("""
-                INSERT INTO ordenes_pago_envio (
-                    codigo_rastreo, id_transportista, valor_flete, monto_multa, monto_bono
-                )
-                VALUES (
-                    :codigo_rastreo, :id_transportista, :valor_flete, :monto_multa, :monto_bono
-                )
-                RETURNING *
-            """),
-            {
-                "codigo_rastreo": payload.codigo_rastreo.strip(),
-                "id_transportista": payload.id_transportista,
-                "valor_flete": valor_flete,
-                "monto_multa": payload.monto_multa,
-                "monto_bono": payload.monto_bono,
-            },
-        ).mappings().first()
-        db.commit()
-        return dict(row)
-    except HTTPException:
-        db.rollback()
-        raise
+        return crear_desde_entrega(OrdenCreate(**{k:guia[k] for k in ('codigo_rastreo','id_transportista','origen_ciudad','destino_ciudad','peso_kg','volumen_m3','express')}),db)
     except SQLAlchemyError as exc:
-        db.rollback()
-        raise_pg_http_error(exc)
+        db.rollback(); raise_pg_http_error(exc)
 
 
 def _actualizar_retencion(codigo_rastreo: str, nuevo_estado: str, db: Session):
+    from app.routers.integracion import lock_codigo
     try:
+        lock_codigo(db,codigo_rastreo)
         actual = db.execute(
             text("""
                 SELECT * FROM ordenes_pago_envio
@@ -134,10 +94,13 @@ def _actualizar_retencion(codigo_rastreo: str, nuevo_estado: str, db: Session):
                 detail=f"La orden '{codigo_rastreo}' ya fue LIQUIDADA y no puede cambiar a {nuevo_estado}.",
             )
 
+        if nuevo_estado == "PENDIENTE":
+            bloqueo = db.execute(text("SELECT pendiente OR bloqueada FROM incidencia_estado WHERE codigo_rastreo=:codigo"), {"codigo":codigo_rastreo}).scalar_one_or_none()
+            if bloqueo: raise HTTPException(409,"Existe incidencia bloqueante o sincronización pendiente")
         row = db.execute(
             text("""
                 UPDATE ordenes_pago_envio
-                SET estado_pago = :nuevo_estado
+                SET estado_pago = :nuevo_estado, retencion_manual = (:nuevo_estado = 'RETENIDO')
                 WHERE id_orden = :id_orden
                 RETURNING *
             """),

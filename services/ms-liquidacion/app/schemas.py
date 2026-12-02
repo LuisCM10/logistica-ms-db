@@ -21,6 +21,7 @@ class OrdenCreate(BaseModel):
     volumen_m3: float | None = Field(default=None, ge=0)
     monto_multa: float = Field(default=0.0, ge=0)
     monto_bono: float = Field(default=0.0, ge=0)
+    express: bool = False
 
 
 class GenerarLiquidacionRequest(BaseModel):
@@ -30,3 +31,8 @@ class GenerarLiquidacionRequest(BaseModel):
 
 class LiquidacionEstadoUpdate(BaseModel):
     estado: Literal["BORRADOR", "APROBADA", "PAGADA"]
+
+
+class TransportistaCreate(BaseModel):
+    nombre: str = Field(min_length=2,max_length=120)
+    documento: str = Field(min_length=2,max_length=30)

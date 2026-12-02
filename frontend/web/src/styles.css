@@ -490,3 +490,5 @@ progress::-webkit-progress-value { background: #4370e1; border-radius: 999px; }
   .sidebar { transition: none; }
   .spinning { animation: none; }
 }
+
+.login-shell{min-height:100vh;display:grid;place-items:center;padding:24px}.login-panel{width:min(440px,100%);padding:28px}.login-panel .brand{display:flex;gap:14px;align-items:center;margin-bottom:24px}.login-panel h1{margin:0;font-size:1.6rem}.login-form{display:grid;gap:16px}.login-panel .cell-secondary{margin-top:18px}.login-form [role=alert]{color:#dc2626}.login-form .field{width:100%}

@@ -57,13 +57,29 @@ export function ServiceStatus({ status, name }) {
 }
 
 export default function App() {
+  const [credentials, setCredentials] = useState(null);
   const [role, setRole] = useState(savedRole);
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function login(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      await requestApi('/api/envios/auth/session', {role,password});
+      localStorage.setItem(roleKey,role); setCredentials({role,password}); setPassword('');
+    } catch(e) {setError(e.message);} finally {setBusy(false);}
+  }
+  if (credentials) return <Workspace key={credentials.role} credentials={credentials} onSwitch={value=>{setRole(value);setCredentials(null);setError('');}} />;
+  return <main className="login-shell"><section className="panel login-panel"><div className="brand"><span className="brand-icon"><Boxes size={28}/></span><div><h1>CargoPulse DB</h1><p>Acceso por perfil · demostración local</p></div></div><form className="login-form" onSubmit={login}><label className="field"><span>Perfil</span><select value={role} onChange={e=>setRole(e.target.value)}>{roles.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label><label className="field"><span>Contraseña del perfil</span><input type="password" value={password} onChange={e=>setPassword(e.target.value)} required autoComplete="current-password" /></label>{error&&<p role="alert">{error}</p>}<button className="button button--primary" disabled={busy||!password}>{busy?'Validando…':'Ingresar'}</button></form><p className="cell-secondary">Credenciales de demostración: consulta el README o el archivo .env.</p></section></main>;
+}
+
+function Workspace({credentials,onSwitch}) {
+  const role=credentials.role;
   const [alert, setAlert] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const selectedRole = useRef(role);
   const request = useCallback(
-    (path, options) => requestApi(path, { ...options, role: selectedRole.current }),
-    [],
+    (path, options) => requestApi(path, { ...options, ...credentials }),
+    [credentials],
   );
   const { pathname } = useLocation();
   const current = modules.find(({ path }) => path === (pathname.replace(/\/$/, '') || '/'));
@@ -71,10 +87,7 @@ export default function App() {
 
   function changeRole(event) {
     const value = event.target.value;
-    localStorage.setItem(roleKey, value);
-    selectedRole.current = value;
-    setRole(value);
-    setAlert(null);
+    onSwitch(value);
   }
 
   return (
@@ -137,14 +150,15 @@ export default function App() {
               </select>
               <ChevronDown className="role-chevron" size={14} aria-hidden="true" />
             </label>
+            <button className="button button--small" onClick={()=>onSwitch(role)}>Salir</button>
           </div>
         </header>
         <main id="contenido" tabIndex={-1} className="page">
           <Routes>
             <Route path="/" element={<Inicio envios={envios} />} />
-            <Route path="/envios" element={<Envios key={role} envios={envios} notify={setAlert} />} />
+            <Route path="/envios" element={<Envios key={role} envios={envios} notify={setAlert} role={role} request={request} />} />
             <Route path="/liquidaciones" element={<Liquidaciones key={role} role={role} request={request} notify={setAlert} />} />
-            <Route path="/incidencias" element={<Incidencias />} />
+            <Route path="/incidencias" element={<Incidencias key={role} role={role} request={request} notify={setAlert} />} />
             <Route path="/auditoria" element={<Auditoria key={role} role={role} request={request} notify={setAlert} />} />
             <Route path="*" element={<><h1>Página no encontrada</h1><Link to="/">Volver a Inicio</Link></>} />
           </Routes>

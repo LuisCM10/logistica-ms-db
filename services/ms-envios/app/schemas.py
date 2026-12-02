@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
+from typing import Optional, Literal
 from pydantic import BaseModel, Field
 
 
@@ -11,18 +11,20 @@ class BodegaCreate(BaseModel):
 
 
 class GuiaCreate(BaseModel):
-    codigo_rastreo: str = Field(..., min_length=3, max_length=40)
+    codigo_rastreo: str = Field(..., min_length=3, max_length=40, pattern=r"^[A-Za-z0-9_-]+$")
     id_bodega_origen: int = Field(..., gt=0)
-    id_bodega_destino: Optional[int] = None
+    id_bodega_destino: int = Field(gt=0)
     id_transportista: int = Field(..., gt=0)
     peso_kg: Decimal = Field(..., gt=0)
     volumen_m3: Decimal = Field(..., gt=0)
-    estado_actual: str = Field(default="EN_BODEGA")
-    fecha_entrega_estimada: Optional[datetime] = None
+    estado_actual: Literal["CREADA", "EN_BODEGA"] = "EN_BODEGA"
+    fecha_entrega_estimada: datetime
+    express: bool = False
 
 
 class GuiaEstadoUpdate(BaseModel):
-    estado_actual: str
+    estado_actual: Literal["CREADA", "EN_BODEGA", "EN_RUTA", "ENTREGADO", "DEVUELTO"]
+    id_bodega_destino: Optional[int] = Field(default=None, gt=0)
     fecha_entrega_real: Optional[datetime] = None
 
 

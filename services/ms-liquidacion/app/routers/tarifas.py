@@ -53,6 +53,7 @@ def cotizar_flete(
     destino: str = Query(..., min_length=2, max_length=80),
     peso_kg: float = Query(..., gt=0),
     volumen_m3: float = Query(0.0, ge=0),
+    express: bool = Query(False),
     db: Session = Depends(get_db),
 ):
     try:
@@ -62,7 +63,7 @@ def cotizar_flete(
                     CAST(:origen AS VARCHAR),
                     CAST(:destino AS VARCHAR),
                     CAST(:peso_kg AS NUMERIC),
-                    CAST(:volumen_m3 AS NUMERIC)
+                    CAST(:volumen_m3 AS NUMERIC), :express
                 ) AS valor_flete
             """),
             {
@@ -70,12 +71,13 @@ def cotizar_flete(
                 "destino": destino.strip(),
                 "peso_kg": peso_kg,
                 "volumen_m3": volumen_m3,
+                "express": express,
             },
         ).scalar_one()
 
         tarifa = db.execute(
             text("""
-                SELECT tarifa_base, costo_por_kg
+                SELECT tarifa_base, costo_por_kg, recargo_express
                 FROM tarifas_zona
                 WHERE LOWER(TRIM(origen_ciudad)) = LOWER(TRIM(:origen))
                   AND LOWER(TRIM(destino_ciudad)) = LOWER(TRIM(:destino))
@@ -96,6 +98,8 @@ def cotizar_flete(
             "tarifa_base": float(tarifa["tarifa_base"]) if tarifa else 0.0,
             "costo_por_kg": float(tarifa["costo_por_kg"]) if tarifa else 0.0,
             "valor_flete": float(valor_flete),
+            "express": express,
+            "recargo_express": float(tarifa["recargo_express"]) if express and tarifa else 0.0,
         }
     except SQLAlchemyError as exc:
         raise_pg_http_error(exc)

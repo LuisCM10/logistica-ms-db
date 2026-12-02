@@ -12,6 +12,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB_ENVIOS:?Define POSTGRES_DB_ENVIOS en .env}
+      APP_DB_PASSWORD: ${PASS_MS_ENVIOS:?Define PASS_MS_ENVIOS en .env}
+      AUDITOR_DB_PASSWORD: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
       POSTGRES_USER: ${DB_ADMIN_USER:?Define DB_ADMIN_USER en .env}
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Define DB_ADMIN_PASSWORD en .env}
     volumes:
@@ -27,6 +29,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB_LIQUIDACION:?Define POSTGRES_DB_LIQUIDACION en .env}
+      APP_DB_PASSWORD: ${PASS_MS_LIQUIDACION:?Define PASS_MS_LIQUIDACION en .env}
+      AUDITOR_DB_PASSWORD: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
       POSTGRES_USER: ${DB_ADMIN_USER:?Define DB_ADMIN_USER en .env}
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Define DB_ADMIN_PASSWORD en .env}
     volumes:
@@ -42,6 +46,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB_INCIDENCIAS:?Define POSTGRES_DB_INCIDENCIAS en .env}
+      APP_DB_PASSWORD: ${PASS_MS_INCIDENCIAS:?Define PASS_MS_INCIDENCIAS en .env}
+      AUDITOR_DB_PASSWORD: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
       POSTGRES_USER: ${DB_ADMIN_USER:?Define DB_ADMIN_USER en .env}
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Define DB_ADMIN_PASSWORD en .env}
     volumes:
@@ -62,6 +68,12 @@ services:
       DB_USER: ${USR_MS_ENVIOS:?Define USR_MS_ENVIOS en .env}
       DB_PASSWORD: ${PASS_MS_ENVIOS:?Define PASS_MS_ENVIOS en .env}
       LIQUIDACION_URL: ${LIQUIDACION_URL:-http://ms-liquidacion:8000}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-cargopulse-local-demo}
+      USR_AUDITOR: ${USR_AUDITOR:?Define USR_AUDITOR en .env}
+      PASS_AUDITOR: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
+      ROLE_OPERADOR_PASSWORD: ${ROLE_OPERADOR_PASSWORD:-operador-demo-2026}
+      ROLE_LIQUIDADOR_PASSWORD: ${ROLE_LIQUIDADOR_PASSWORD:-liquidador-demo-2026}
+      ROLE_AUDITOR_PASSWORD: ${ROLE_AUDITOR_PASSWORD:-auditor-demo-2026}
       UVICORN_ROOT_PATH: /api/envios
     depends_on:
       db-envios:
@@ -87,6 +99,11 @@ services:
       DB_PASSWORD: ${PASS_MS_LIQUIDACION:?Define PASS_MS_LIQUIDACION en .env}
       USR_AUDITOR: ${USR_AUDITOR:?Define USR_AUDITOR en .env}
       PASS_AUDITOR: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-cargopulse-local-demo}
+      ENVIOS_URL: http://ms-envios:8001
+      ROLE_OPERADOR_PASSWORD: ${ROLE_OPERADOR_PASSWORD:-operador-demo-2026}
+      ROLE_LIQUIDADOR_PASSWORD: ${ROLE_LIQUIDADOR_PASSWORD:-liquidador-demo-2026}
+      ROLE_AUDITOR_PASSWORD: ${ROLE_AUDITOR_PASSWORD:-auditor-demo-2026}
       UVICORN_ROOT_PATH: /api/liquidacion
     depends_on:
       db-liquidacion:
@@ -111,6 +128,13 @@ services:
       DB_USER: ${USR_MS_INCIDENCIAS:?Define USR_MS_INCIDENCIAS en .env}
       DB_PASSWORD: ${PASS_MS_INCIDENCIAS:?Define PASS_MS_INCIDENCIAS en .env}
       LIQUIDACION_URL: ${LIQUIDACION_URL:-http://ms-liquidacion:8000}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:-cargopulse-local-demo}
+      USR_AUDITOR: ${USR_AUDITOR:?Define USR_AUDITOR en .env}
+      PASS_AUDITOR: ${PASS_AUDITOR:?Define PASS_AUDITOR en .env}
+      ENVIOS_URL: http://ms-envios:8001
+      ROLE_OPERADOR_PASSWORD: ${ROLE_OPERADOR_PASSWORD:-operador-demo-2026}
+      ROLE_LIQUIDADOR_PASSWORD: ${ROLE_LIQUIDADOR_PASSWORD:-liquidador-demo-2026}
+      ROLE_AUDITOR_PASSWORD: ${ROLE_AUDITOR_PASSWORD:-auditor-demo-2026}
       UVICORN_ROOT_PATH: /api/incidencias
     depends_on:
       db-incidencias:
@@ -144,6 +168,9 @@ services:
       PASS_MS_LIQUIDACION: ${PASS_MS_LIQUIDACION:?Define PASS_MS_LIQUIDACION en .env}
       USR_MS_INCIDENCIAS: ${USR_MS_INCIDENCIAS:?Define USR_MS_INCIDENCIAS en .env}
       PASS_MS_INCIDENCIAS: ${PASS_MS_INCIDENCIAS:?Define PASS_MS_INCIDENCIAS en .env}
+      ROLE_OPERADOR_PASSWORD: ${ROLE_OPERADOR_PASSWORD:-operador-demo-2026}
+      ROLE_LIQUIDADOR_PASSWORD: ${ROLE_LIQUIDADOR_PASSWORD:-liquidador-demo-2026}
+      ROLE_AUDITOR_PASSWORD: ${ROLE_AUDITOR_PASSWORD:-auditor-demo-2026}
       UVICORN_ROOT_PATH: /api/auditoria
     depends_on:
       db-envios:
@@ -179,7 +206,7 @@ services:
     image: nginx:alpine
     restart: unless-stopped
     ports:
-      - "3000:80"
+      - "127.0.0.1:3000:80"
     volumes:
       - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:

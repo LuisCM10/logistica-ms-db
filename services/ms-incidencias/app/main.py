@@ -18,3 +18,6 @@ def health(db: Session = Depends(get_db)):
 
 
 app.include_router(incidencias.router)
+
+from app.auth import install_auth
+install_auth(app)

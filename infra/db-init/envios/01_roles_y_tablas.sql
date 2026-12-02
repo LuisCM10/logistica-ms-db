@@ -32,7 +32,7 @@ GRANT rol_auditor_lectura TO usr_auditor;
 GRANT ALL PRIVILEGES ON SCHEMA public TO rol_admin_dba;
 GRANT USAGE ON SCHEMA public TO rol_app_escritura, rol_auditor_lectura;
 
-ALTER DEFAULT PRIVILEGES FOR ROLE dba_admin IN SCHEMA public
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
     GRANT EXECUTE ON FUNCTIONS TO rol_app_escritura;
 
 -- =============================================================================
@@ -126,3 +126,13 @@ REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public FROM rol_
 -- DBA: control total sobre tablas y secuencias
 GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO rol_admin_dba;
 GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO rol_admin_dba;
+
+-- Configura contraseñas técnicas desde el entorno de Docker durante el primer arranque.
+\getenv app_db_password APP_DB_PASSWORD
+\getenv auditor_db_password AUDITOR_DB_PASSWORD
+\if :{?app_db_password}
+ALTER ROLE usr_ms_envios PASSWORD :'app_db_password';
+\endif
+\if :{?auditor_db_password}
+ALTER ROLE usr_auditor PASSWORD :'auditor_db_password';
+\endif

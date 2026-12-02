@@ -1,4 +1,4 @@
-from fastapi import Header, HTTPException
+from fastapi import Header, HTTPException, Request
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import sessionmaker
@@ -24,7 +24,7 @@ AuditorSessionLocal = (
 )
 
 
-def get_db(x_db_role: str | None = Header(default=None, alias="X-DB-Role")):
+def get_db(request: Request, x_db_role: str | None = Header(default=None, alias="X-DB-Role")):
     role = (x_db_role or "liquidador").strip().lower()
     if role not in VALID_ROLES:
         raise HTTPException(
@@ -32,9 +32,14 @@ def get_db(x_db_role: str | None = Header(default=None, alias="X-DB-Role")):
             detail=f"Perfil X-DB-Role invalido: '{x_db_role}'. Valores permitidos: operador, liquidador, auditor.",
         )
 
+    if request.method not in {"GET", "HEAD", "OPTIONS"} and role != "liquidador":
+        raise HTTPException(403, "Solo Liquidador puede modificar este módulo")
+    if role != "liquidador" and AuditorSessionLocal is None:
+        raise HTTPException(503, "Cuenta de auditoría no configurada")
+
     session_factory = (
         AuditorSessionLocal
-        if role == "auditor" and AuditorSessionLocal is not None
+        if role != "liquidador" and AuditorSessionLocal is not None
         else AppSessionLocal
     )
     db = session_factory()

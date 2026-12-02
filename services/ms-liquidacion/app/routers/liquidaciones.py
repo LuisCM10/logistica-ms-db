@@ -4,7 +4,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from app.db import get_db, raise_pg_http_error
-from app.schemas import GenerarLiquidacionRequest, LiquidacionEstadoUpdate
+from app.schemas import GenerarLiquidacionRequest, LiquidacionEstadoUpdate, TransportistaCreate
 
 router = APIRouter(tags=["Liquidaciones"])
 
@@ -19,6 +19,14 @@ def listar_transportistas(db: Session = Depends(get_db)):
     except SQLAlchemyError as exc:
         raise_pg_http_error(exc)
 
+
+@router.post("/transportistas", status_code=201)
+def crear_transportista(payload:TransportistaCreate,db:Session=Depends(get_db)):
+    try:
+        row=db.execute(text("INSERT INTO transportistas(nombre,documento) VALUES(:nombre,:documento) RETURNING *"), {"nombre":payload.nombre.strip(),"documento":payload.documento.strip()}).mappings().one()
+        db.commit(); return dict(row)
+    except SQLAlchemyError as exc:
+        db.rollback(); raise_pg_http_error(exc)
 
 @router.get("/estado-cuenta")
 def obtener_estado_cuenta(db: Session = Depends(get_db)):

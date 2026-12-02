@@ -22,7 +22,7 @@ const definitions = {
   sla: { title: 'Consultar cumplimiento SLA', button: 'Consultar SLA' },
 };
 
-export default function EnvioForms({ action, bodegas, working, onSubmit, sla }) {
+export default function EnvioForms({ action, bodegas, carriers, working, onSubmit, sla }) {
   const definition = definitions[action];
   const hasWarehouse = action === 'guide' || action === 'dispatch';
   const hasCarrier = hasWarehouse || action === 'sla';
@@ -48,12 +48,18 @@ export default function EnvioForms({ action, bodegas, working, onSubmit, sla }) 
         {action === 'guide' && <Field label="Código de rastreo"><input name="codigo" required /></Field>}
         {hasWarehouse && <WarehouseSelect bodegas={bodegas} />}
         {hasCarrier && (
-          <Field label="ID de transportista"><input name="transportista" type="number" defaultValue="10" required /></Field>
+          <Field label="Transportista"><select name="transportista" required>
+            <option value="">Selecciona un transportista</option>
+            {carriers.filter(c => c.activo || action === 'sla').map(c => <option key={c.id_transportista} value={c.id_transportista}>#{c.id_transportista} · {c.nombre}</option>)}
+          </select></Field>
         )}
         {action === 'guide' && (
           <>
-            <Field label="Peso (kg)"><input name="peso" type="number" step="any" defaultValue="5" required /></Field>
-            <Field label="Volumen (m³)"><input name="volumen" type="number" step="any" defaultValue="0.04" required /></Field>
+            <Field label="Bodega de destino"><select name="destino" required><option value="">Selecciona destino</option>{bodegas.map(b => <option key={b.id_bodega} value={b.id_bodega}>{b.nombre} · {b.ciudad}</option>)}</select></Field>
+            <Field label="Entrega estimada"><input type="datetime-local" name="estimada" required /></Field>
+            <Field label="Servicio express"><input type="checkbox" name="express" /></Field>
+            <Field label="Peso (kg)"><input name="peso" type="number" min="0.01" step="any" defaultValue="5" required /></Field>
+            <Field label="Volumen (m³)"><input name="volumen" type="number" min="0.001" step="any" defaultValue="0.04" required /></Field>
             <Field label="Estado inicial">
               <select name="estado">
                 <option value="EN_BODEGA">En bodega</option>
@@ -62,14 +68,14 @@ export default function EnvioForms({ action, bodegas, working, onSubmit, sla }) 
             </Field>
           </>
         )}
-        <button className="button button--primary" type="submit" disabled={Boolean(working) || (hasWarehouse && !bodegas.length)}>
+        <button className="button button--primary" type="submit" disabled={Boolean(working) || (hasWarehouse && !bodegas.length) || (hasCarrier && !carriers.length)}>
           {working === action ? 'Procesando…' : definition.button}
         </button>
       </form>
       {action === 'sla' && sla && (
         <div className="sla-result" role="status">
-          <strong>{Number(sla.porcentaje_cumplimiento).toLocaleString('es-CO', { maximumFractionDigits: 2 })}%</strong>
-          <span>Entregas a tiempo del transportista #{sla.id_transportista}</span>
+          <strong>{sla.entregas_evaluadas ? Number(sla.porcentaje_cumplimiento).toLocaleString('es-CO', { maximumFractionDigits: 2 })+'%' : 'Sin datos'}</strong>
+          <span>Entregas a tiempo del transportista #{sla.id_transportista} · {sla.entregas_evaluadas} evaluadas</span>
         </div>
       )}
     </section>

@@ -2,7 +2,8 @@
 
 $ErrorActionPreference = 'Stop'
 $gateway = 'http://127.0.0.1:3000/api/envios'
-$headers = @{ 'X-DB-Role' = 'operador' }
+$password = if ($env:ROLE_OPERADOR_PASSWORD) { $env:ROLE_OPERADOR_PASSWORD } else { 'operador-demo-2026' }
+$headers = @{ 'X-DB-Role' = 'operador'; 'X-Role-Password' = $password }
 
 function Invoke-Compose {
     param([string[]]$Arguments)

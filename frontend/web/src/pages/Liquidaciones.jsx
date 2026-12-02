@@ -30,6 +30,7 @@ const actions = [
   ['settle', 'Ejecutar corte de liquidación', FileSpreadsheet],
   ['order', 'Registrar orden de pago', Receipt],
   ['rate', 'Nueva tarifa de zona', PlusCircle],
+  ['carrier', 'Nuevo transportista', PlusCircle],
 ];
 
 function StatusBadge({ value, labels }) {
@@ -205,6 +206,7 @@ export default function Liquidaciones({ role, request, notify }) {
           destino: String(form.get('destino') ?? '').trim(),
           peso_kg: String(form.get('peso_kg') ?? ''),
           volumen_m3: String(form.get('volumen_m3') ?? '0'),
+          express: String(form.get('express') === 'on'),
         });
         const result = await api('/tarifas/cotizar?' + params.toString());
         setQuote(result);
@@ -239,9 +241,6 @@ export default function Liquidaciones({ role, request, notify }) {
           body: {
             codigo_rastreo: String(form.get('codigo_rastreo') ?? '').trim(),
             id_transportista: Number(form.get('id_transportista')),
-            valor_flete: Number(form.get('valor_flete')),
-            monto_multa: Number(form.get('monto_multa') || 0),
-            monto_bono: Number(form.get('monto_bono') || 0),
           },
         });
         notify({
@@ -253,6 +252,10 @@ export default function Liquidaciones({ role, request, notify }) {
         return;
       }
 
+      if (key === 'carrier') {
+        const created = await api('/transportistas',{method:'POST',body:{nombre:String(form.get('nombre')).trim(),documento:String(form.get('documento')).trim()}});
+        notify({kind:'success',title:'Transportista registrado',message:created.nombre});await refresh();return;
+      }
       if (key === 'rate') {
         const created = await api('/tarifas', {
           method: 'POST',
@@ -338,7 +341,7 @@ export default function Liquidaciones({ role, request, notify }) {
       </section>
 
       <div className="operations" aria-label="Acciones de Tarifas y Liquidación">
-        {actions.map(([key, label, Icon], index) => (
+        {actions.filter(([key])=>role === 'liquidador' || key === 'quote').map(([key, label, Icon], index) => (
           <button
             key={key}
             type="button"
@@ -366,7 +369,7 @@ export default function Liquidaciones({ role, request, notify }) {
               <p>
                 {action === 'quote' && 'PostgreSQL compara peso físico vs. peso volumétrico (volumen_m3 × 250) sobre tarifas_zona.'}
                 {action === 'settle' && 'Ejecuta CALL sp_generar_liquidacion: consolida órdenes PENDIENTE y excluye automáticamente las RETENIDO.'}
-                {action === 'order' && 'Simula o registra una orden de pago habilitada para un transportista.'}
+                {action === 'order' && 'Recupera una orden de una guía entregada; el flete y las multas se calculan desde los datos reales.'}
                 {action === 'rate' && 'Registra una nueva ruta tarifaria en tarifas_zona.'}
               </p>
             </div>
@@ -414,6 +417,7 @@ export default function Liquidaciones({ role, request, notify }) {
                     required
                   />
                 </Field>
+                <Field label="Servicio express"><input name="express" type="checkbox" /></Field>
               </>
             )}
 
@@ -450,18 +454,11 @@ export default function Liquidaciones({ role, request, notify }) {
                     {!estadoCuenta.length && <option value="1">Transportista #1</option>}
                   </select>
                 </Field>
-                <Field label="Valor del flete (COP)">
-                  <input name="valor_flete" type="number" step="0.01" min="1" defaultValue="25000" required />
-                </Field>
-                <Field label="Multa (COP)">
-                  <input name="monto_multa" type="number" step="0.01" min="0" defaultValue="0" />
-                </Field>
-                <Field label="Bono (COP)">
-                  <input name="monto_bono" type="number" step="0.01" min="0" defaultValue="0" />
-                </Field>
+
               </>
             )}
 
+            {action === 'carrier' && <><Field label="Nombre"><input name="nombre" required maxLength={120}/></Field><Field label="Documento"><input name="documento" required maxLength={30}/></Field></>}
             {action === 'rate' && (
               <>
                 <Field label="Ciudad origen">
@@ -493,7 +490,7 @@ export default function Liquidaciones({ role, request, notify }) {
               <span>
                 Ruta <strong>{quote.origen} → {quote.destino}</strong> · Base {money.format(quote.tarifa_base ?? 0)} + ({quote.peso_cobrable} kg ×{' '}
                 {money.format(quote.costo_por_kg ?? 0)}/kg) · Peso físico: <strong>{quote.peso_kg} kg</strong> vs. Volumétrico:{' '}
-                <strong>{quote.peso_volumetrico} kg</strong> (se cobra <strong>{quote.criterio_peso}</strong>).
+                <strong>{quote.peso_volumetrico} kg</strong> (se cobra <strong>{quote.criterio_peso}</strong>). {quote.express && `Recargo express: ${money.format(quote.recargo_express)}.`}
               </span>
             </div>
           )}
@@ -544,7 +541,7 @@ export default function Liquidaciones({ role, request, notify }) {
                   <td>{money.format(orden.valor_flete)}</td>
                   <td>+{money.format(orden.monto_bono)} / -{money.format(orden.monto_multa)}</td>
                   <td><strong>{money.format(orden.neto_orden)}</strong></td>
-                  <td><StatusBadge value={orden.estado_pago} labels={orderLabels} /></td>
+                  <td><StatusBadge value={orden.estado_pago} labels={orderLabels} />{orden.sincronizacion_pendiente&&<span className="cell-secondary">Sincronización pendiente</span>}{orden.incidencia_bloqueante&&<span className="cell-secondary">Incidencia bloqueante</span>}</td>
                   <td>{orden.id_liquidacion ? `Liq #${orden.id_liquidacion}` : '—'}</td>
                   <td>
                     {orden.estado_pago === 'LIQUIDADO' ? (
@@ -553,7 +550,7 @@ export default function Liquidaciones({ role, request, notify }) {
                       <button
                         type="button"
                         className="button button--small"
-                        disabled={working === 'orden-' + orden.id_orden}
+                        disabled={role !== 'liquidador' || orden.sincronizacion_pendiente || orden.incidencia_bloqueante || working === 'orden-' + orden.id_orden}
                         onClick={() => void toggleRetention(orden)}
                       >
                         {orden.estado_pago === 'RETENIDO' ? 'Liberar' : 'Retener'}
@@ -567,9 +564,7 @@ export default function Liquidaciones({ role, request, notify }) {
                   <td colSpan={9} className="empty">
                     {loading
                       ? 'Cargando órdenes de pago…'
-                      : role === 'auditor'
-                        ? 'Perfil Auditor activo: sin acceso SELECT directo a ordenes_pago_envio (solo lectura sobre vw_estado_cuenta_transportista).'
-                        : 'No hay órdenes para el filtro seleccionado.'}
+                      : 'No hay órdenes para el filtro seleccionado.'}
                   </td>
                 </tr>
               )}
@@ -618,14 +613,14 @@ export default function Liquidaciones({ role, request, notify }) {
                             value={selected}
                             onChange={(e) => setDraftStates((prev) => ({ ...prev, [liq.id_liquidacion]: e.target.value }))}
                           >
-                            {settlementStates.map((st) => (
+                            {[liq.estado,...(liq.estado==='BORRADOR'?['APROBADA']:liq.estado==='APROBADA'?['PAGADA']:[])].map((st) => (
                               <option key={st} value={st}>{settlementLabels[st]}</option>
                             ))}
                           </select>
                           <button
                             type="button"
                             className="button button--small"
-                            disabled={working === 'liq-' + liq.id_liquidacion}
+                            disabled={role !== 'liquidador' || liq.estado === 'PAGADA' || working === 'liq-' + liq.id_liquidacion}
                             onClick={() => void changeSettlementState(liq)}
                           >
                             Aplicar

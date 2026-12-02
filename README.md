@@ -1,203 +1,154 @@
-# CargoPulse DB — Sistema de Logística y Envíos Basado en Microservicios
+# CargoPulse DB — Logística y envíos
 
-Proyecto final de Bases de Datos implementado bajo una arquitectura de **microservicios con bases de datos aisladas** (*Database per Service*), despliegue orquestado con **Docker Compose**, volúmenes persistentes, control de acceso basado en roles (**RBAC**) y reglas de negocio críticas ejecutadas directamente en **PostgreSQL 16** (Triggers, Funciones, Procedimientos Almacenados y Vistas).
+Proyecto académico de Bases de Datos. Arquitectura Database per Service con PostgreSQL 16, FastAPI, React/Vite, Nginx y Docker Compose. Esta versión completa la integración operativa de Envíos, Liquidación, Incidencias y Auditoría y conserva el respaldo original de Envíos.
 
----
+## 1. Instalación en Windows
 
-## 1. Arquitectura del Sistema
+1. Extrae el ZIP en una carpeta nueva. Abre Docker Desktop (motor Linux/WSL2) y la terminal PowerShell de VS Code en la raíz, donde se encuentra `docker-compose.yml`.
+2. **Si ya tienes los contenedores originales activos**, abre primero la carpeta original y ejecuta `docker compose down` (sin `-v`). Esto detiene los contenedores y conserva sus volúmenes. No borres la carpeta ni los volúmenes originales.
+3. En la carpeta nueva ejecuta:
 
-El ecosistema divide la operación logística en tres dominios desacoplados:
-
-| Servicio | Puerto Host | Base de Datos | Puerto interno BD | Responsabilidad Principal |
-| :--- | :---: | :--- | :---: | :--- |
-| **`api-gateway`** (Nginx) | `3000` | — | — | Punto de entrada para el panel y las API. |
-| **`frontend`** (React + Vite en Nginx) | — | — | — | Panel operativo web para bodegas, guías, despacho masivo, historial y SLA. |
-| **`ms-envios`** (FastAPI) | — | `db-envios` (`db_envios`) | `5432` | Gestión de bodegas, aforo, ciclo de vida de guías, despacho por lotes y cumplimiento SLA. |
-| **`ms-liquidacion`** (pendiente) | — | `db-liquidacion` (`db_liquidacion`) | `5432` | Tarifación por peso/volumen, órdenes de pago y cierres de liquidación. |
-| **`ms-incidencias`** (pendiente) | — | `db-incidencias` (`db_incidencias`) | `5432` | Registro de novedades, bloqueos operativos, reclamos y resolución. |
-
-### Redes y contrato de integración
-
-Las tres bases están en `red_backend_bd`, una red interna sin puertos PostgreSQL publicados en el host. Los volúmenes nombrados guardan los datos y los directorios de inicialización se montan en solo lectura. El frontend y el Gateway pertenecen a `red_frontend`. Envíos usa ambas redes y llega a PostgreSQL por el nombre de servicio `db-envios`.
-
-El Gateway publica el puerto `3000` y dirige `/` al frontend. En una llamada como `/api/envios/bodegas`, Nginx reenvía `/bodegas` a `ms-envios:8001`. Las rutas `/api/liquidacion/` y `/api/incidencias/` apuntan a sus futuros servicios en el puerto interno `8000` y devuelven HTTP `503` mientras esos servicios no estén disponibles.
-
-Para incorporar Liquidación e Incidencias cuando llegue su código:
-
-- Usar los nombres de servicio `ms-liquidacion` y `ms-incidencias`, conectarlos a ambas redes y declarar una dependencia `service_healthy` sobre su propia base.
-- Inyectar `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` y `DB_PASSWORD`. Cada microservicio recibe la cuenta de aplicación de su dominio. Los perfiles y privilegios de esas cuentas se coordinan con el responsable de PostgreSQL.
-- Exponer `GET /health` con una consulta `SELECT 1` a la base propia y devolver `{"status":"ok","service":"<nombre>"}` cuando responda correctamente.
-- Proponer `8000` dentro de los nuevos contenedores y dirigir las llamadas por nombre de servicio. Envíos sigue en `8001` durante la transición. Tras acordar el puerto de Liquidación, configurar `LIQUIDACION_URL` en `.env`. El valor predeterminado actual es `http://ms-liquidacion:8002`.
-
-### Estructura del Repositorio
-
-```text
-logistica-ms-db/
-├── docker-compose.yml              # Orquestación de contenedores, redes y volúmenes persistentes
-├── .env.example                    # Plantilla de variables de entorno
-├── README.md                       # Guía de instalación, arquitectura y pruebas
-├── frontend/
-│   ├── Dockerfile                  # Compilación de Vite y servicio estático con Nginx
-│   ├── web/                        # Aplicación React y cliente API
-│   ├── index.html                  # Panel HTML de referencia
-│   └── envios-demo.html             # Demo HTML de referencia
-├── infra/
-│   ├── db-init/
-│   │   ├── envios/                 # Scripts de inicialización de db-envios (roles, tablas, triggers, SP, seed)
-│   │   ├── liquidacion/            # Scripts de inicialización de db-liquidacion
-│   │   └── incidencias/            # Scripts de inicialización de db-incidencias
-│   └── nginx/
-│       ├── default.conf            # Rutas del API Gateway
-│       └── frontend.conf           # Servidor web estático del panel
-├── scripts/
-│   ├── prueba_envios.sql           # Pruebas SQL directas de triggers, funciones y SP
-│   ├── test_persistencia.ps1        # Prueba de persistencia de Envíos por el Gateway
-│   └── actualizar_seed_envios.ps1  # Exportación/restauración de datos semilla con sincronización de secuencias
-└── services/
-    └── ms-envios/                  # Microservicio FastAPI conectado con usuario restringido usr_ms_envios
-```
-
----
-
-## 2. Requisitos Previos
-
-* **Git**
-* **Docker Desktop** (con motor Linux/WSL2 activo en Windows)
-* **PowerShell** o terminal **Bash**
-
----
-
-## 3. Puesta en Marcha Paso a Paso (En Cualquier Computador)
-
-### Paso 1: Clonar el repositorio
-```bash
-git clone https://github.com/LuisCM10/logistica-ms-db
-cd logistica-ms-db
-```
-
-### Paso 2: Configurar las variables de entorno
-Crea tu archivo `.env` local a partir de la plantilla (el archivo `.env` está ignorado en Git por seguridad):
-
-* **Windows (PowerShell):**
-  ```powershell
-  Copy-Item .env.example .env
-  ```
-* **Linux / macOS / Git Bash:**
-  ```bash
-  cp .env.example .env
-  ```
-
-### Paso 3: Iniciar Docker Desktop y levantar los servicios
-Asegúrate de que **Docker Desktop** esté abierto y muestre *Engine running*. Luego levanta las bases de datos, Envíos, el frontend y el Gateway.
-
-* **Windows (PowerShell):**
-  ```powershell
-  $env:COMPOSE_BAKE="false"
-  docker compose up -d --build --wait
-  ```
-* **Linux / macOS:**
-  ```bash
-  docker compose up -d --build --wait
-  ```
-
-### Paso 4: Verificar el estado de los contenedores
-```bash
+```powershell
+Copy-Item .env.example .env
+$env:COMPOSE_BAKE="false"
+docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
-Confirma que los seis servicios aparezcan como `healthy`. PostgreSQL comprueba que el servidor acepta conexiones TCP. Envíos comprueba su conexión con la base a través de `/health`. El frontend comprueba que Nginx sirve la página inicial y el Gateway comprueba que puede responder a su propio `/health`.
 
-Para consultar PostgreSQL desde la terminal del host, ejecuta `psql` dentro del servicio. Este ejemplo usa la cuenta y la base de la plantilla:
+La plantilla define `COMPOSE_PROJECT_NAME=cargopulse-corregido`, creando volúmenes separados. Se esperan nueve servicios saludables. Si alguna compilación tarda más, consulta `docker compose ps` y `docker compose logs --tail 100 <servicio>`. En Bash usa `cp .env.example .env`.
 
-```powershell
-docker compose exec -T db-envios psql -U dba_admin -d db_envios -c 'SELECT current_database();'
+Abre **http://localhost:3000**. Los datos semilla son ilustrativos. El Gateway se publica únicamente en localhost. No existe exposición directa de PostgreSQL ni de las API internas.
+
+### Credenciales de la demostración
+
+| Perfil | Contraseña inicial | Funciones |
+|---|---|---|
+| operador | `operador-demo-2026` | Envíos e Incidencias: escritura; Liquidación: lectura |
+| liquidador | `liquidador-demo-2026` | Liquidación: escritura; Envíos e Incidencias: lectura |
+| auditor | `auditor-demo-2026` | Lectura de módulos y simulación controlada de privilegios |
+
+Para cambiar de perfil, selecciónalo en la barra superior e ingresa su contraseña. Las contraseñas se configuran en `.env` mediante `ROLE_*_PASSWORD`; permanecen en memoria del navegador mientras dura la sesión y no en localStorage. El backend verifica las credenciales en cada solicitud, y aplica las restricciones del perfil y las cuentas SQL correspondientes. Las credenciales de PostgreSQL son independientes: mantén los nombres técnicos de la plantilla (`usr_ms_envios`, `usr_ms_liquidacion`, `usr_ms_incidencias`, `usr_auditor`); las contraseñas técnicas se aplican al inicializar bases nuevas. Si cambias las contraseñas de una base ya creada, debes rotarlas también en PostgreSQL.
+
+**Alcance de seguridad:** autenticación compartida por perfil, adecuada para la demostración local, no un sistema de identidades individuales para producción. Para producción se necesitan HTTPS, credenciales individuales, sesiones/tokens, limitación de intentos, secretos no predeterminados y endurecimiento adicional. Cambia también `INTERNAL_TOKEN` fuera de la demo. Los endpoints internos están protegidos por el token y no se publican por el Gateway.
+
+## 2. Arquitectura
+
+| Contenedor | Puerto interno | Responsabilidad |
+|---|---:|---|
+| api-gateway | 80 (host 3000) | Nginx, punto de entrada |
+| frontend | 80 | React + Vite, servido en Nginx |
+| ms-envios | 8001 | Bodegas, guías, aforo, historial y SLA |
+| ms-liquidacion | 8000 | Transportistas, tarifas, órdenes, cortes |
+| ms-incidencias | 8000 | Novedades, multas, retención, resolución |
+| ms-auditoria | 8000 | Vistas, historial y diagnóstico RBAC |
+| db-envios | 5432 | Volumen `vol_envios` |
+| db-liquidacion | 5432 | Volumen `vol_liquidacion` |
+| db-incidencias | 5432 | Volumen `vol_incidencias` |
+
+```mermaid
+flowchart TD
+ U[Usuario] --> G[Nginx Gateway]
+ G --> F[React Vite]
+ G --> E[Envíos]
+ G --> L[Liquidación]
+ G --> I[Incidencias]
+ G --> A[Auditoría]
+ E --> DE[(db_envios)]
+ L --> DL[(db_liquidacion)]
+ I --> DI[(db_incidencias)]
+ E -->|Entrega idempotente| L
+ I -->|Validación guía| E
+ I -->|Reserva y confirmación| L
+ A --> DE
+ A --> DL
+ A --> DI
 ```
 
-### Paso 5: Acceder a la aplicación y documentación API
-* **Interfaz Web (Panel Operativo):** `http://localhost:3000`
-* **Documentación Interactiva Swagger (`ms-envios`):** `http://localhost:3000/api/envios/docs`
-* **Salud de Envíos y conexión a PostgreSQL:** `http://localhost:3000/api/envios/health`
-* **Salud del Gateway:** `http://localhost:3000/health`
+`red_backend_bd` es interna; `red_frontend` conecta Gateway y servicios. Cada microservicio operativo accede únicamente a su BD. Auditoría consulta las tres con cuentas restringidas. Las referencias entre dominios se validan por API, no por claves foráneas entre bases.
 
-### Desarrollo del frontend en Windows
+## 3. Modelo de datos y objetos SQL
 
-Con Docker Compose en ejecución, usa Vite para trabajar con recarga automática. Su proxy reenvía `/api` y `/health` al Gateway local.
+| BD | Entidades y claves principales | Relaciones |
+|---|---|---|
+| Envíos | `bodegas(id_bodega)`, `guias(id_guia, codigo_rastreo UNIQUE)`, `historial_estados(id_historial)`, `entregas_pendientes(id_guia)` | Bodega 1:N guías origen y destino; guía 1:N historial; guía 1:0..1 evento de entrega |
+| Liquidación | `transportistas(id_transportista)`, `tarifas_zona(id_tarifa, ruta única)`, `ordenes_pago_envio(id_orden, codigo_rastreo UNIQUE)`, `liquidaciones(id_liquidacion)`, `incidencia_estado(codigo_rastreo)` | Transportista 1:N órdenes y cortes; corte 1:N órdenes; estado de incidencias por código |
+| Incidencias | `tipos_incidencia(id_tipo)`, `incidencias(id_incidencia)`, `auditoria_incidencias(id_audit)` | Tipo 1:N incidencias; incidencia 1:N eventos de auditoría |
+
+### Envíos
+
+- `fn_control_aforo_bodega` reserva o libera un cupo al cambiar la pertenencia física (CREADA/EN_BODEGA), contempla retorno, devolución, movimiento entre bodegas y capacidad concurrente mediante bloqueo de filas.
+- `fn_validar_estado_guia`: CREADA → EN_BODEGA/DEVUELTO; EN_BODEGA → EN_RUTA/DEVUELTO; EN_RUTA → ENTREGADO/DEVUELTO/EN_BODEGA. Estados terminales inmutables, salvo completar el destino faltante de una entrega histórica.
+- `fn_historial_inicial` y trigger de estados guardan trazabilidad también para SQL directo. `sp_despachar_lote_bodega` despacha únicamente guías asignadas al transportista seleccionado; no reasigna transportistas silenciosamente.
+- `fn_porcentaje_cumplimiento` excluye entregas sin fechas verificables. El panel indica cuántas entregas fueron evaluadas.
+- `fn_encolar_entrega` registra el evento en la misma transacción de la guía. Si el API financiero falla, permanece en `entregas_pendientes` y el operador puede reintentar.
+
+### Liquidación
+
+- Flete = tarifa base + máximo(peso físico, volumen × 250 kg/m³) × costo/kg + recargo fijo si el servicio es express. Tarifas únicas por ruta normalizada.
+- Una entrega genera una sola orden, incluso si la respuesta HTTP se pierde o se repite. El alta manual en Liquidación es una recuperación de una guía entregada: no permite inventar importes ni códigos.
+- `sp_generar_liquidacion` serializa cortes del mismo transportista, bloquea y utiliza exactamente el mismo conjunto de órdenes PENDIENTE. Excluye las RETENIDO. Fecha de corte es el identificador temporal del cierre; el corte toma las órdenes pendientes al ejecutarlo.
+- Los cortes avanzan BORRADOR → APROBADA → PAGADA. Se protegen totales y órdenes ya liquidadas. El saldo neto del cierre no es negativo.
+
+### Incidencias
+
+| Tipo | Multa | Retención mientras abierta o en revisión |
+|---|---:|---|
+| RETRASO | 5% | No |
+| DANO_PARCIAL | 20% | Sí |
+| PERDIDA | 100% | Sí |
+| DIRECCION_ERRONEA | 0% | No |
+
+Política de demo: se acumulan porcentajes hasta 100% del flete; resolver conserva la multa aplicada y libera el bloqueo cuando no queden incidencias bloqueantes. Las retenciones manuales se mantienen separadas. No se permite registrar incidencias financieras sobre órdenes ya liquidadas. El historial de auditoría se registra por trigger y no puede ser modificado ni eliminado por los usuarios de aplicación.
+
+### Consistencia entre bases
+
+La integración utiliza transacciones locales, no una transacción distribuida. Incidencias reserva primero el estado financiero por código (retención provisional), guarda el cambio local y después confirma el resumen de bloqueos y penalizaciones. Si no se completa la confirmación, la orden queda retenida hasta usar **Reconciliar pago** en Incidencias. La reserva también existe antes de que se genere una orden. El token de reserva evita confirmaciones antiguas. Las entregas registradas con problemas de tarifa o comunicación se reintentan en Envíos. No se ocultan errores ni se afirma atomicidad entre las tres bases.
+
+## 4. Demostración recomendada
+
+1. Con Operador, crea bodega de capacidad 2, registra guía (origen, destino, transportista, fecha estimada), intenta superar aforo y verifica historial.
+2. Despacha la guía (EN_RUTA). Registra una incidencia de daño parcial desde Incidencias. Puedes añadir una segunda incidencia bloqueante y pasar a revisión.
+3. Entrega la guía. La orden se crea automáticamente en Liquidación y aparece retenida, con multa. El reintento no genera otra orden.
+4. Resuelve la primera incidencia: la orden sigue retenida si hay otra bloqueante. Resuelve las restantes: la orden queda pendiente, con multas conservadas. Si hay sincronización pendiente, utiliza reconciliación.
+5. Ingresa como Liquidador. Genera el corte del transportista y cambia BORRADOR → APROBADA → PAGADA. Comprueba que las órdenes retenidas se excluyen y las cerradas no cambian.
+6. Ingresa como Auditor. Consulta historial, vistas y pruebas de permisos en Auditoría. Verifica que no puedes escribir en los módulos.
+
+Los datos históricos con destino o fecha estimada faltante se conservan sin inventar información. Completa destino desde Envíos cuando se conozca realmente. Las guías entregadas históricas con destino conocido cuentan con órdenes semilla coherentes; las incompletas no se facturan hasta corregirlas. La tarifa inicial de Barranquilla a Barranquilla es de COP 10.000 + COP 2.000/kg. Crea rutas adicionales como Liquidador si se requieren.
+
+## 5. Pruebas y validación
+
+Pruebas de integración real, desde la raíz (dejan datos de prueba identificados `E2E-...`):
 
 ```powershell
-Set-Location frontend/web
-npm.cmd ci
-npm.cmd run dev
-```
-
-Vite muestra la URL de la vista previa en la terminal. Para comprobar que el frontend compila, ejecuta `npm.cmd run build`. Desde la raíz del repositorio, `docker compose up -d --build --wait frontend` actualiza la versión servida por el Gateway.
-
-Las páginas están en `frontend/web/src/pages`. `App.jsx` registra las rutas y contiene la navegación, el selector de perfil y la alerta global. `api.js` centraliza las solicitudes JSON y conserva el detalle de los errores que devuelve el backend. El módulo de Envíos usa sus endpoints actuales. Liquidaciones, Incidencias y Auditoría tienen páginas independientes listas para que sus responsables integren sus vistas.
-
-El selector envía `X-DB-Role` con uno de los valores `operador`, `liquidador` o `auditor`. Para la integración con el DBA, el backend debe decidir el rol efectivo a partir de una identidad autorizada, validar el perfil solicitado y aplicar los permisos de PostgreSQL. La cabecera solo transporta la selección de la interfaz.
-
----
-
-## 4. Lógica Implementada a Nivel de Base de Datos (`db-envios`)
-
-1. **Seguridad y RBAC:**
-   * `dba_admin`: Administrador del esquema y mantenimiento.
-   * `usr_ms_envios`: Usuario usado por FastAPI; tiene permisos `SELECT`, `INSERT`, `UPDATE` y `EXECUTE` sobre procedimientos/funciones, **sin permiso `DELETE` sobre `historial_estados`** para garantizar trazabilidad inmutable.
-   * `usr_auditor`: Rol de solo lectura sobre tablas y vistas de auditoría.
-2. **Trigger de Control de Aforo (`trg_control_aforo_bodega`):**
-   * Impide asignar o ingresar guías en estado `EN_BODEGA` si `ocupacion_actual >= capacidad_maxima` y actualiza automáticamente el contador de ocupación.
-3. **Trigger de Máquina de Estados (`trg_validar_estado_guia`):**
-   * Valida las transiciones permitidas (`CREADA -> EN_BODEGA -> EN_RUTA -> ENTREGADO / DEVUELTO`), bloquea cambios desde estados finales y registra cada movimiento en `historial_estados`.
-4. **Procedimiento Almacenado (`sp_despachar_lote_bodega`):**
-   * Despacha de forma atómica todas las guías `EN_BODEGA` de una bodega y transportista hacia `EN_RUTA`, liberando cupo en la bodega.
-5. **Función Almacenada (`fn_porcentaje_cumplimiento`):**
-   * Calcula el porcentaje de entregas exitosas a tiempo (`fecha_entrega_real <= fecha_entrega_estimada`) por transportista.
-
----
-
-## 5. Pruebas de Persistencia y Reglas de Negocio
-
-### A. Verificar Persistencia con Volúmenes Docker
-
-Con el proyecto en ejecución, lanza desde PowerShell:
-
-```powershell
+python .\scripts\test_integracion.py
+# Alternativa: prueba integral + recreación de contenedores y verificación de las tres BD.
+# python .\scripts\test_integracion.py --reiniciar
+Get-Content -Raw .\scripts\prueba_envios.sql | docker compose exec -T db-envios psql -v ON_ERROR_STOP=1 -U dba_admin -d db_envios
+Get-Content -Raw .\scripts\pruebas_seguridad_rbac.sql | docker compose exec -T db-envios psql -v ON_ERROR_STOP=1 -U dba_admin -d db_envios
+Get-Content -Raw .\scripts\pruebas_seguridad_rbac.sql | docker compose exec -T db-liquidacion psql -v ON_ERROR_STOP=1 -U dba_admin -d db_liquidacion
+Get-Content -Raw .\scripts\pruebas_seguridad_rbac.sql | docker compose exec -T db-incidencias psql -v ON_ERROR_STOP=1 -U dba_admin -d db_incidencias
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\test_persistencia.ps1
 ```
 
-La prueba crea una bodega con nombre `PERSISTENCIA-…` por la API de Envíos y la consulta antes de ejecutar `docker compose down`. Luego ejecuta `docker compose up -d --wait`, comprueba que el contenedor de PostgreSQL es nuevo y consulta la bodega por el mismo ID. Compara su nombre, ciudad y capacidad para comprobar que los datos del volumen sobrevivieron al cambio de contenedor.
+Para unitarias (sesiones SQL y llamadas HTTP simuladas): instala los requisitos del servicio en un entorno virtual y, desde cada carpeta `services/ms-envios`, `services/ms-incidencias`, `services/ms-liquidacion`, ejecuta `python -m unittest discover -s tests -v`. No requieren PostgreSQL real.
 
-La API y el panel estarán temporalmente fuera de servicio durante el ciclo. Cada ejecución deja una bodega de prueba identificable en **Envíos y Bodegas → Capacidad de bodegas**. `RemoteSigned` se aplica al proceso de PowerShell de ese comando.
+Verificaciones de esta revisión: 20 pruebas unitarias pasaron (5 Envíos, 10 Incidencias, 5 Liquidación); sintaxis Python y JS/JSX y lectura YAML correctas. Docker/PostgreSQL y compilación npm no se verificaron en el entorno de revisión. Ejecuta las pruebas reales antes de entregar.
 
-**Resultado del 28 de noviembre de 2026**
+## 6. API
 
-| Evidencia | Antes de `down` | Después de `up -d` |
-| :--- | :--- | :--- |
-| Contenedor `db-envios` | `1a7e911413bb` | `564564a6d4f3` |
-| Bodega | `#6 PERSISTENCIA-3557d9d33897` | `#6 PERSISTENCIA-3557d9d33897` |
-| Ciudad y capacidad | Barranquilla, 5 cupos | Barranquilla, 5 cupos |
+Todas las operaciones públicas de negocio requieren las cabeceras `X-DB-Role` y `X-Role-Password`. Health y documentación son accesibles sin contraseña. Para usar Swagger, pulsa Authorize y configura Perfil (`X-DB-Role`) y ClavePerfil (`X-Role-Password`). También puedes usar un cliente HTTP.
 
-Los seis contenedores quedaron `healthy`. Los tres volúmenes conservaban sus nombres y fechas de creación. PostgreSQL reportó cinco bodegas, nueve guías y veintidós registros de historial, y la bodega de prueba se mostró en el panel de Brave.
+| Prefijo | Endpoints principales (relativos al prefijo) |
+|---|---|
+| `/api/envios` | GET `/bodegas`, `/guias`, `/guias/{id}/historial`, `/transportistas/{id}/cumplimiento`; POST `/bodegas`, `/guias`, `/bodegas/{id}/despachar`, `/guias/{id}/sincronizar`; PATCH `/guias/{id}/estado` |
+| `/api/liquidacion` | GET `/transportistas`, `/tarifas`, `/tarifas/cotizar`, `/ordenes`, `/estado-cuenta`, `/liquidaciones`; POST `/transportistas`, `/tarifas`, `/ordenes`, `/liquidaciones/generar`; PATCH `/ordenes/{codigo}/retener`, `/ordenes/{codigo}/liberar`, `/liquidaciones/{id}/estado` |
+| `/api/incidencias` | GET `/tipos-incidencia`, `/incidencias`; POST `/incidencias`, `/reconciliar/{codigo}`; PATCH `/incidencias/{id}/revision`, `/incidencias/{id}/resolver` |
+| `/api/auditoria` | GET `/auditoria` y diagnóstico de privilegios; operaciones de prueba controladas |
 
-La validación de los ocho contenedores y una prueba con datos de Liquidación e Incidencias quedan pendientes hasta que se integren ambos microservicios.
+Documentación: `http://localhost:3000/api/envios/docs`, `/api/liquidacion/docs`, `/api/incidencias/docs`, `/api/auditoria/docs`. Cada servicio tiene `/health`. El frontend Vite de desarrollo (`npm ci`, `npm run dev` dentro de `frontend/web`) utiliza el Gateway activo.
 
-### B. Probar Reglas y Triggers desde la Web o SQL
-* **Desde la web (`http://localhost:3000`):**
-  1. Crea una bodega con capacidad máxima `2` y registra `2` guías en `EN_BODEGA`.
-  2. Intenta registrar una 3.ª guía en esa bodega: el panel mostrará la excepción lanzada por `trg_control_aforo_bodega`.
-  3. Cambia una guía a `ENTREGADO` e intenta devolverla a `CREADA`: el panel mostrará el bloqueo de `trg_validar_estado_guia`.
-* **Desde `psql` con el script de pruebas:**
-  ```powershell
-  Get-Content .\scripts\prueba_envios.sql | docker exec -i db-envios psql -U dba_admin -d db_envios
-  ```
+## 7. Persistencia y respaldos
 
----
+`docker compose down` conserva volúmenes; `docker compose down -v` los elimina. Los scripts de `infra/db-init` **solo se ejecutan cuando el volumen es nuevo**. No uses `down -v` si tienes datos que necesitas. Esta entrega está diseñada para una instalación aislada y limpia; no modifica tu repositorio remoto ni migra automáticamente bases anteriores. Para preservar datos antiguos, exporta respaldos primero y realiza una migración revisada de los tres dominios; no copies únicamente un volumen de Envíos al esquema nuevo.
 
-## 6. Sincronización de Datos Semilla en el Equipo
-
-* **Exportar los datos actuales de `db-envios` a un respaldo local (PowerShell):**
-  ```powershell
-  .\scripts\actualizar_seed_envios.ps1 -SinGit
-  ```
-* **Restaurar el respaldo semilla en una base de datos con el esquema creado y las tablas vacías:**
-  ```powershell
-  .\scripts\actualizar_seed_envios.ps1 -Restaurar
-  ```
+`scripts/actualizar_seed_envios.ps1` ahora genera respaldos locales de las tres bases en `backups/` sin cambiar semillas ni hacer push. El respaldo histórico `03_respaldo_envios_datos.sql` se mantiene para la inicialización original. Los nuevos `05_integridad.sql` consolidan las correcciones de cada dominio después de cargar las semillas. En bases activas antiguas se requiere una migración explícita y reconciliación de datos, no una reinicialización sobre el mismo volumen.
