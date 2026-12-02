@@ -1,22 +1,38 @@
-import { ArrowRight, Boxes, Truck } from 'lucide-react';
-import { Link } from 'react-router';
+import { ArrowRight, Search } from 'lucide-react';
+import { Link, useNavigate } from 'react-router';
 import { Metrics, StateBadge, TrackingCode, WarehouseCapacity, WarehouseName } from '../envios/EnvioSummary.jsx';
 
+function shipmentLink(code) {
+  return '/envios?' + new URLSearchParams({ guia: code }).toString() + '#guias';
+}
+
 export default function Inicio({ envios }) {
+  const navigate = useNavigate();
+
+  function search(event) {
+    event.preventDefault();
+    const code = new FormData(event.currentTarget).get('guia').trim();
+    navigate(code ? shipmentLink(code) : '/envios#guias');
+  }
+
   return (
     <>
       <section className="hero">
         <div className="hero-copy">
           <h1>Resumen de operaciones</h1>
-          <p>Consulta la capacidad de las bodegas y el estado de las guías de envío.</p>
-          <Link to="/envios" className="button button--hero">
-            Abrir Envíos y Bodegas <ArrowRight size={17} aria-hidden="true" />
-          </Link>
+          <p>Consulta el estado de los envíos y la capacidad disponible en tus bodegas.</p>
         </div>
-        <div className="hero-art" aria-hidden="true">
-          <Boxes className="hero-boxes" strokeWidth={1} />
-          <Truck className="hero-truck" strokeWidth={1.2} />
-        </div>
+        <form className="hero-search" onSubmit={search} role="search" aria-label="Buscar una guía">
+          <label htmlFor="quick-tracking-code">Consultar una guía</label>
+          <div className="hero-search-controls">
+            <div className="search-input">
+              <Search size={17} aria-hidden="true" />
+              <input id="quick-tracking-code" name="guia" type="search" placeholder="Código de rastreo"
+                required autoComplete="off" spellCheck={false} />
+            </div>
+            <button type="submit" className="button button--primary">Buscar guía</button>
+          </div>
+        </form>
       </section>
       <Metrics {...envios} />
       <div className="overview-grid">
@@ -34,7 +50,12 @@ export default function Inicio({ envios }) {
               <tbody>
                 {envios.guias.slice(0, 5).map((guia) => (
                   <tr key={guia.id_guia}>
-                    <td><TrackingCode guia={guia} /></td>
+                    <td>
+                      <Link className="tracking-link" to={shipmentLink(guia.codigo_rastreo)}
+                        aria-label={'Consultar guía ' + guia.codigo_rastreo}>
+                        <TrackingCode guia={guia} />
+                      </Link>
+                    </td>
                     <td><WarehouseName bodegas={envios.bodegas} id={guia.id_bodega_origen} /></td>
                     <td><StateBadge state={guia.estado_actual} /></td>
                   </tr>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Calculator, CheckCircle2, FileSpreadsheet, Lock, PlusCircle,
   Receipt, RefreshCw, ShieldAlert, Wallet, X,
@@ -32,6 +32,31 @@ const actions = [
   ['rate', 'Nueva tarifa de zona', PlusCircle],
   ['carrier', 'Nuevo transportista', PlusCircle],
 ];
+
+const settlementActions = {
+  BORRADOR: { next: 'APROBADA', label: 'Aprobar corte', busy: 'Aprobando corte…' },
+  APROBADA: { next: 'PAGADA', label: 'Marcar como pagada', busy: 'Registrando pago…' },
+};
+
+function SettlementProgress({ settlement }) {
+  const currentIndex = settlementStates.indexOf(settlement.estado);
+  return (
+    <ol className="settlement-progress" aria-label={'Progreso del corte #' + settlement.id_liquidacion}>
+      {settlementStates.map((state, index) => (
+        <li key={state} aria-current={index === currentIndex ? 'step' : undefined}
+          className={index < currentIndex ? 'settlement-step--done' : undefined}>
+          {settlementLabels[state]}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function retentionReason(order) {
+  if (order.sincronizacion_pendiente) return 'Pide a Operador conciliar el pago en Incidencias.';
+  if (order.incidencia_bloqueante) return 'Pide a Operador resolver la incidencia bloqueante.';
+  return null;
+}
 
 function StatusBadge({ value, labels }) {
   return (
@@ -160,7 +185,10 @@ export default function Liquidaciones({ role, request, notify }) {
   const [quoteDestination, setQuoteDestination] = useState('');
   const [quoteVolume, setQuoteVolume] = useState('0.004');
   const [orderFilter, setOrderFilter] = useState('TODAS');
-  const [draftStates, setDraftStates] = useState({});
+  const [cutEmpty, setCutEmpty] = useState(false);
+  const [paymentConfirmation, setPaymentConfirmation] = useState(null);
+  const retainedTab = useRef(null);
+  const canManage = role === 'liquidador';
 
   const originCities = [...new Set(tarifas.map((t) => t.origen_ciudad))];
   const normalizedOrigin = normalizeText(quoteOrigin);
@@ -194,7 +222,7 @@ export default function Liquidaciones({ role, request, notify }) {
     {
       label: 'Saldo retenido',
       value: money.format(totalRetained),
-      detail: `${number.format(retainedOrders.length)} orden(es) bloqueada(s) por incidencia`,
+      detail: `${number.format(retainedOrders.length)} órdenes retenidas`,
       Icon: ShieldAlert,
       color: 'purple',
     },
@@ -214,22 +242,30 @@ export default function Liquidaciones({ role, request, notify }) {
     },
   ];
 
-  async function runOperation(key, task) {
+  function viewRetainedOrders() {
+    setOrderFilter('RETENIDO');
+    retainedTab.current?.focus();
+  }
+
+  async function runOperation(key, task, handleError) {
     setWorking(key);
     try {
       await task();
     } catch (error) {
-      notify({
-        kind: 'error',
-        title: `Operación rechazada (HTTP ${error.status ?? 400})`,
-        message: error.message,
-      });
+      if (!handleError?.(error)) {
+        notify({
+          kind: 'error',
+          title: error.status ? `Operación rechazada (HTTP ${error.status})` : 'No se completó la operación',
+          message: error.message,
+        });
+      }
     } finally {
       setWorking(null);
     }
   }
 
   async function handleFormSubmit(key, form) {
+    setCutEmpty(false);
     await runOperation(key, async () => {
       if (key === 'quote') {
         const params = new URLSearchParams({
@@ -305,6 +341,10 @@ export default function Liquidaciones({ role, request, notify }) {
         });
         await refresh();
       }
+    }, (error) => {
+      if (key !== 'settle' || error.status !== 400 || !error.message.startsWith('No existen ordenes PENDIENTE')) return false;
+      setCutEmpty(true);
+      return true;
     });
   }
 
@@ -323,8 +363,7 @@ export default function Liquidaciones({ role, request, notify }) {
     });
   }
 
-  async function changeSettlementState(liq) {
-    const target = draftStates[liq.id_liquidacion] ?? liq.estado;
+  async function changeSettlementState(liq, target) {
     await runOperation('liq-' + liq.id_liquidacion, async () => {
       const updated = await api(`/liquidaciones/${liq.id_liquidacion}/estado`, {
         method: 'PATCH',
@@ -335,6 +374,7 @@ export default function Liquidaciones({ role, request, notify }) {
         title: 'Estado de liquidación actualizado',
         message: `Liquidación #${updated.id_liquidacion} cambió a ${updated.estado}.`,
       });
+      setPaymentConfirmation(null);
       await refresh();
     });
   }
@@ -375,19 +415,23 @@ export default function Liquidaciones({ role, request, notify }) {
       </section>
 
       <div className="operations" aria-label="Acciones de Tarifas y Liquidación">
-        {actions.filter(([key])=>role === 'liquidador' || key === 'quote').map(([key, label, Icon], index) => (
+        {actions.filter(([key]) => canManage || key === 'quote').map(([key, label, Icon], index) => (
           <button
             key={key}
             type="button"
             className={'button' + (index === 0 ? ' button--primary' : '')}
             aria-expanded={action === key}
-            onClick={() => setAction((current) => (current === key ? null : key))}
+            disabled={Boolean(working)}
+            onClick={() => {
+              setCutEmpty(false);
+              setAction((current) => (current === key ? null : key));
+            }}
           >
             <Icon size={17} aria-hidden="true" /> {label}
           </button>
         ))}
         {action && (
-          <button className="icon-button" type="button" aria-label="Cerrar formulario" onClick={() => setAction(null)}>
+          <button className="icon-button" type="button" aria-label="Cerrar formulario" disabled={Boolean(working)} onClick={() => setAction(null)}>
             <X size={19} aria-hidden="true" />
           </button>
         )}
@@ -411,6 +455,7 @@ export default function Liquidaciones({ role, request, notify }) {
           <form
             key={action}
             className="operation-form"
+            aria-busy={working === action}
             onSubmit={(event) => {
               event.preventDefault();
               void handleFormSubmit(action, new FormData(event.currentTarget));
@@ -451,14 +496,15 @@ export default function Liquidaciones({ role, request, notify }) {
                     required
                   />
                 </Field>
-                <Field label="Servicio express"><input name="express" type="checkbox" /></Field>
+                <label className="check-field"><input name="express" type="checkbox" /> Servicio express</label>
               </>
             )}
 
             {action === 'settle' && (
               <>
                 <Field label="Transportista">
-                  <select name="id_transportista" defaultValue={estadoCuenta[0]?.id_transportista ?? 1} required>
+                  <select name="id_transportista" defaultValue={estadoCuenta[0]?.id_transportista ?? 1} required
+                    onChange={() => setCutEmpty(false)}>
                     {estadoCuenta.map((item) => (
                       <option key={item.id_transportista} value={item.id_transportista}>
                         #{item.id_transportista} · {item.nombre} ({item.ordenes_pendientes} pendientes / {item.ordenes_retenidas} retenidas)
@@ -513,9 +559,17 @@ export default function Liquidaciones({ role, request, notify }) {
               </>
             )}
 
-            <button className="button button--primary" type="submit" disabled={Boolean(working)}>
-              {working === action ? 'Procesando…' : actions.find(([key]) => key === action)?.[1]}
-            </button>
+            {action === 'settle' && cutEmpty && (
+              <div className="form-feedback" role="status">
+                <p>Este transportista no tiene órdenes pendientes para el corte.</p>
+                <button type="button" className="button" onClick={viewRetainedOrders}>Ver órdenes retenidas</button>
+              </div>
+            )}
+            <div className="form-actions">
+              <button className="button button--primary" type="submit" disabled={Boolean(working)}>
+                {working === action ? 'Procesando…' : action === 'settle' ? 'Generar corte' : actions.find(([key]) => key === action)?.[1]}
+              </button>
+            </div>
           </form>
 
           {action === 'quote' && quote && (
@@ -532,15 +586,16 @@ export default function Liquidaciones({ role, request, notify }) {
       )}
 
       <section className="panel" aria-labelledby="ordenes-title">
-        <div className="panel-heading">
+        <div className="panel-heading financial-heading">
           <div>
             <h2 id="ordenes-title">Órdenes de Pago por Envío</h2>
-            <p>Las órdenes RETENIDO quedan protegidas contra el corte de liquidación hasta que sean liberadas.</p>
+            <p>Solo las órdenes pendientes entran al corte. Montos en COP.</p>
           </div>
           <div className="db-tabs" style={{ padding: 0 }} role="group" aria-label="Filtrar órdenes por estado">
             {['TODAS', 'PENDIENTE', 'RETENIDO', 'LIQUIDADO'].map((estado) => (
               <button
                 key={estado}
+                ref={estado === 'RETENIDO' ? retainedTab : undefined}
                 type="button"
                 className="button button--small"
                 aria-pressed={orderFilter === estado}
@@ -551,68 +606,77 @@ export default function Liquidaciones({ role, request, notify }) {
             ))}
           </div>
         </div>
-        <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabla de órdenes de pago">
+        <div className="table-scroll" tabIndex={0} role="region" aria-label="Tabla de órdenes de pago" hidden={!filteredOrders.length}>
           <table className="shipment-table">
             <thead>
               <tr>
                 <th scope="col">Orden</th>
                 <th scope="col">Código rastreo</th>
                 <th scope="col">Transportista</th>
-                <th scope="col">Valor flete</th>
-                <th scope="col">Bono / Multa</th>
-                <th scope="col">Neto</th>
+                <th scope="col" className="amount">Flete</th>
+                <th scope="col" className="amount">Bono</th>
+                <th scope="col" className="amount">Multa</th>
+                <th scope="col" className="amount">Neto</th>
                 <th scope="col">Estado</th>
                 <th scope="col">Liquidación</th>
-                <th scope="col">Acción</th>
+                {canManage && <th scope="col">Acción</th>}
               </tr>
             </thead>
             <tbody>
-              {filteredOrders.map((orden) => (
-                <tr key={orden.id_orden}>
+              {filteredOrders.map((orden) => {
+                const reason = retentionReason(orden);
+                const releasing = orden.estado_pago === 'RETENIDO';
+                const processing = working === 'orden-' + orden.id_orden;
+                const reasonId = 'retention-reason-' + orden.id_orden;
+                return (
+                  <tr key={orden.id_orden}>
                   <td>#{orden.id_orden}</td>
                   <td><strong>{orden.codigo_rastreo}</strong></td>
                   <td>{orden.transportista_nombre} (#{orden.id_transportista})</td>
-                  <td>{money.format(orden.valor_flete)}</td>
-                  <td>+{money.format(orden.monto_bono)} / -{money.format(orden.monto_multa)}</td>
-                  <td><strong>{money.format(orden.neto_orden)}</strong></td>
+                  <td className="amount">{money.format(orden.valor_flete)}</td>
+                  <td className="amount">{money.format(orden.monto_bono)}</td>
+                  <td className="amount">{money.format(orden.monto_multa)}</td>
+                  <td className="amount"><strong>{money.format(orden.neto_orden)}</strong></td>
                   <td><StatusBadge value={orden.estado_pago} labels={orderLabels} />{orden.sincronizacion_pendiente&&<span className="cell-secondary">Sincronización pendiente</span>}{orden.incidencia_bloqueante&&<span className="cell-secondary">Incidencia bloqueante</span>}</td>
                   <td>{orden.id_liquidacion ? `Liq #${orden.id_liquidacion}` : '—'}</td>
-                  <td>
-                    {orden.estado_pago === 'LIQUIDADO' ? (
-                      <span className="cell-secondary">Cerrada</span>
-                    ) : (
+                  {canManage && <td>
+                    {orden.estado_pago === 'LIQUIDADO' ? '—' : (
+                      <div className="financial-action">
                       <button
                         type="button"
                         className="button button--small"
-                        disabled={role !== 'liquidador' || orden.sincronizacion_pendiente || orden.incidencia_bloqueante || working === 'orden-' + orden.id_orden}
+                        disabled={Boolean(working) || Boolean(reason)}
+                        aria-describedby={reason ? reasonId : undefined}
                         onClick={() => void toggleRetention(orden)}
                       >
-                        {orden.estado_pago === 'RETENIDO' ? 'Liberar' : 'Retener'}
+                        {releasing ? (processing ? 'Liberando…' : 'Liberar') : (processing ? 'Reteniendo…' : 'Retener')}
                       </button>
+                      {reason && <span className="field-hint" id={reasonId}>{reason}</span>}
+                      </div>
                     )}
-                  </td>
-                </tr>
-              ))}
-              {!filteredOrders.length && (
-                <tr>
-                  <td colSpan={9} className="empty">
-                    {loading
-                      ? 'Cargando órdenes de pago…'
-                      : 'No hay órdenes para el filtro seleccionado.'}
-                  </td>
-                </tr>
-              )}
+                  </td>}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
+        {!filteredOrders.length && (
+          <div className="empty actionable-empty">
+            <p>{loading ? 'Cargando órdenes de pago…' : 'No hay órdenes para este estado.'}</p>
+            {!loading && orderFilter === 'PENDIENTE' && retainedOrders.length > 0 && (
+              <button type="button" className="button" onClick={viewRetainedOrders}>Ver órdenes retenidas</button>
+            )}
+          </div>
+        )}
       </section>
 
-      <div className="overview-grid">
+      <div className="settlement-layout">
         <section className="panel" aria-labelledby="liquidaciones-title">
           <div className="panel-heading">
             <div>
               <h2 id="liquidaciones-title">Cortes de Liquidación</h2>
-              <p>Al pasar un corte a PAGADA, el trigger <code>trg_proteger_liquidacion_pagada</code> bloquea cambios posteriores.</p>
+              <p>El corte queda cerrado al registrarse como pagado.</p>
             </div>
             <Lock size={19} className="panel-icon" aria-hidden="true" />
           </div>
@@ -623,50 +687,55 @@ export default function Liquidaciones({ role, request, notify }) {
                   <th scope="col">ID</th>
                   <th scope="col">Transportista</th>
                   <th scope="col">Corte</th>
-                  <th scope="col">Órdenes</th>
-                  <th scope="col">Neto</th>
-                  <th scope="col">Estado</th>
-                  <th scope="col">Cambiar estado</th>
+                  <th scope="col" className="amount">Órdenes</th>
+                  <th scope="col" className="amount">Neto</th>
+                  <th scope="col">Progreso</th>
+                  {canManage && <th scope="col">Acción</th>}
                 </tr>
               </thead>
               <tbody>
                 {liquidaciones.map((liq) => {
-                  const selected = draftStates[liq.id_liquidacion] ?? liq.estado;
+                  const next = settlementActions[liq.estado];
+                  const confirming = liq.estado === 'APROBADA' && paymentConfirmation === liq.id_liquidacion;
+                  const processing = working === 'liq-' + liq.id_liquidacion;
+                  const confirmationId = 'payment-confirmation-' + liq.id_liquidacion;
                   return (
                     <tr key={liq.id_liquidacion}>
                       <td>#{liq.id_liquidacion}</td>
                       <td>{liq.transportista_nombre}</td>
                       <td>{liq.fecha_corte}</td>
-                      <td>{number.format(liq.total_ordenes)}</td>
-                      <td><strong>{money.format(liq.total_neto)}</strong></td>
-                      <td><StatusBadge value={liq.estado} labels={settlementLabels} /></td>
-                      <td>
-                        <div className="row-form">
-                          <select
-                            aria-label={`Estado de liquidación #${liq.id_liquidacion}`}
-                            value={selected}
-                            onChange={(e) => setDraftStates((prev) => ({ ...prev, [liq.id_liquidacion]: e.target.value }))}
-                          >
-                            {[liq.estado,...(liq.estado==='BORRADOR'?['APROBADA']:liq.estado==='APROBADA'?['PAGADA']:[])].map((st) => (
-                              <option key={st} value={st}>{settlementLabels[st]}</option>
-                            ))}
-                          </select>
+                      <td className="amount">{number.format(liq.total_ordenes)}</td>
+                      <td className="amount"><strong>{money.format(liq.total_neto)}</strong></td>
+                      <td><SettlementProgress settlement={liq} /></td>
+                      {canManage && <td>
+                        {next ? <div className="financial-action">
+                          {confirming && <p className="field-hint" id={confirmationId}>Confirma que el pago ya se realizó.</p>}
                           <button
                             type="button"
-                            className="button button--small"
-                            disabled={role !== 'liquidador' || liq.estado === 'PAGADA' || working === 'liq-' + liq.id_liquidacion}
-                            onClick={() => void changeSettlementState(liq)}
+                            className={'button button--small' + (confirming ? ' button--primary' : '')}
+                            disabled={Boolean(working)}
+                            aria-describedby={confirming ? confirmationId : undefined}
+                            onClick={() => {
+                              if (next.next === 'PAGADA' && !confirming) setPaymentConfirmation(liq.id_liquidacion);
+                              else void changeSettlementState(liq, next.next);
+                            }}
                           >
-                            Aplicar
+                            {processing ? next.busy : confirming ? 'Confirmar pago' : next.label}
                           </button>
-                        </div>
-                      </td>
+                          {confirming && <button type="button" className="button button--small" disabled={Boolean(working)}
+                            onClick={(event) => {
+                              const actionButton = event.currentTarget.previousElementSibling;
+                              setPaymentConfirmation(null);
+                              actionButton?.focus();
+                            }}>Cancelar</button>}
+                        </div> : '—'}
+                      </td>}
                     </tr>
                   );
                 })}
                 {!liquidaciones.length && (
                   <tr>
-                    <td colSpan={7} className="empty">
+                    <td colSpan={canManage ? 7 : 6} className="empty">
                       {loading ? 'Cargando liquidaciones…' : 'Aún no se han generado cortes de liquidación.'}
                     </td>
                   </tr>
@@ -694,9 +763,9 @@ export default function Liquidaciones({ role, request, notify }) {
                 <th scope="col">ID</th>
                 <th scope="col">Origen</th>
                 <th scope="col">Destino</th>
-                <th scope="col">Tarifa base</th>
-                <th scope="col">Costo / kg</th>
-                <th scope="col">Recargo express</th>
+                <th scope="col" className="amount">Tarifa base</th>
+                <th scope="col" className="amount">Costo / kg</th>
+                <th scope="col" className="amount">Recargo express</th>
               </tr>
             </thead>
             <tbody>
@@ -705,9 +774,9 @@ export default function Liquidaciones({ role, request, notify }) {
                   <td>#{tarifa.id_tarifa}</td>
                   <td><strong>{tarifa.origen_ciudad}</strong></td>
                   <td><strong>{tarifa.destino_ciudad}</strong></td>
-                  <td>{money.format(tarifa.tarifa_base)}</td>
-                  <td>{money.format(tarifa.costo_por_kg)}</td>
-                  <td>{money.format(tarifa.recargo_express)}</td>
+                  <td className="amount">{money.format(tarifa.tarifa_base)}</td>
+                  <td className="amount">{money.format(tarifa.costo_por_kg)}</td>
+                  <td className="amount">{money.format(tarifa.recargo_express)}</td>
                 </tr>
               ))}
               {!tarifas.length && (

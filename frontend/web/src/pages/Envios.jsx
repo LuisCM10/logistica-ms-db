@@ -46,6 +46,19 @@ const operations = {
   },
 };
 
+function guideFormError(error) {
+  const detail = error.payload?.detail;
+  if (error.status === 400 && typeof detail === 'string') {
+    if (/^Bodega \d+ sin capacidad o inactiva$/i.test(detail)) {
+      return { field: 'bodega', message: 'La bodega está llena o inactiva. Elige otra bodega de origen.' };
+    }
+    if (detail === 'Transportista inexistente o inactivo') {
+      return { field: 'transportista', message: 'Elige un transportista activo.' };
+    }
+  }
+  return { message: error.message };
+}
+
 export default function Envios({ envios, notify, role, request }) {
   const [carriers, setCarriers] = useState([]);
   useEffect(() => {
@@ -57,21 +70,24 @@ export default function Envios({ envios, notify, role, request }) {
   }, [request, notify]);
   const [action, setAction] = useState(null);
   const [working, setWorking] = useState(null);
+  const [formError, setFormError] = useState(null);
   const [sla, setSla] = useState(null);
   const [history, setHistory] = useState(null);
   const historyPanel = useRef(null);
   const historyRequest = useRef(null);
   const historySelection = useRef(null);
+  const historyOrigin = useRef(null);
 
   useEffect(() => () => historyRequest.current?.abort(), []);
 
-  async function openHistory(guia, scroll = true) {
+  async function openHistory(guia, trigger) {
     historyRequest.current?.abort();
     const controller = new AbortController();
     historyRequest.current = controller;
     historySelection.current = guia.id_guia;
     setHistory({ guia, rows: [], message: 'Cargando historial…' });
-    if (scroll) {
+    if (trigger) {
+      historyOrigin.current = { button: trigger, scrollY: window.scrollY };
       historyPanel.current?.scrollIntoView({ block: 'start' });
       historyPanel.current?.focus({ preventScroll: true });
     }
@@ -86,18 +102,38 @@ export default function Envios({ envios, notify, role, request }) {
     }
   }
 
-  async function runOperation(key, task) {
+  function closeHistory() {
+    historyRequest.current?.abort();
+    historySelection.current = null;
+    const origin = historyOrigin.current;
+    historyOrigin.current = null;
+    setHistory(null);
+    requestAnimationFrame(() => {
+      if (origin?.button.isConnected) {
+        window.scrollTo({ top: origin.scrollY });
+        origin.button.focus({ preventScroll: true });
+      } else {
+        const table = document.getElementById('guias');
+        table?.scrollIntoView({ block: 'start' });
+        table?.focus({ preventScroll: true });
+      }
+    });
+  }
+
+  async function runOperation(key, task, onError) {
     setWorking(key);
     try {
       await task();
     } catch (error) {
-      notify({ kind: 'error', title: 'No se completó la operación', message: error.message });
+      if (onError) onError(error);
+      else notify({ kind: 'error', title: 'No se completó la operación', message: error.message });
     } finally {
       setWorking(null);
     }
   }
 
   async function submitAction(key, form) {
+    setFormError(null);
     await runOperation(key, async () => {
       if (key === 'sla') {
         setSla(null);
@@ -109,7 +145,7 @@ export default function Envios({ envios, notify, role, request }) {
       const data = await envios.api(operation.path(form), { method: 'POST', body: operation.body(form) });
       notify({ kind: 'success', title: operation.title, message: operation.message(data) });
       await envios.refresh();
-    });
+    }, (error) => setFormError({ ...(key === 'guide' ? guideFormError(error) : { message: error.message }), action: key }));
   }
 
   async function changeStatus(guia, estado, destino) {
@@ -120,7 +156,7 @@ export default function Envios({ envios, notify, role, request }) {
       });
       notify({ kind: data.liquidacion_sincronizada === false ? 'error' : 'success', title: data.liquidacion_sincronizada === false ? 'Entrega registrada; pago pendiente de sincronizar' : 'Estado actualizado', message: data.liquidacion_error || data.codigo_rastreo + ' pasó a ' + data.estado_actual + '.' });
       await envios.refresh();
-      if (historySelection.current === guia.id_guia) await openHistory(guia, false);
+      if (historySelection.current === guia.id_guia) await openHistory(guia);
     });
   }
 
@@ -150,18 +186,23 @@ export default function Envios({ envios, notify, role, request }) {
             type="button"
             className={'button' + (index === 0 ? ' button--primary' : '')}
             aria-expanded={action === key}
-            onClick={() => setAction((current) => current === key ? null : key)}
+            disabled={Boolean(working)}
+            onClick={() => {
+              setFormError(null);
+              setAction((current) => current === key ? null : key);
+            }}
           >
             <Icon size={17} aria-hidden="true" /> {label}
           </button>
         ))}
-        {action && <button className="icon-button" type="button" aria-label="Cerrar formulario" onClick={() => setAction(null)}><X size={19} aria-hidden="true" /></button>}
+        {action && <button className="icon-button" type="button" aria-label="Cerrar formulario" disabled={Boolean(working)} onClick={() => setAction(null)}><X size={19} aria-hidden="true" /></button>}
       </div>
       {action && (
-        <EnvioForms action={action} bodegas={envios.bodegas} carriers={carriers} working={working} onSubmit={submitAction} sla={sla} />
+        <EnvioForms action={action} bodegas={envios.bodegas} carriers={carriers} working={working} onSubmit={submitAction} sla={sla}
+          error={formError?.action === action ? formError : null} onClearError={() => setFormError(null)} />
       )}
       <ShipmentTable {...envios} working={working} onHistory={openHistory} onStatus={changeStatus} onRetry={retry} canWrite={role === 'operador'} />
-      <HistoryTable history={history} panelRef={historyPanel} />
+      <HistoryTable history={history} panelRef={historyPanel} onClose={closeHistory} />
       <WarehouseCapacity {...envios} />
     </>
   );

@@ -1,7 +1,7 @@
 import { Boxes, PackageCheck, PackageOpen, Truck, Warehouse } from 'lucide-react';
 
 const number = new Intl.NumberFormat('es-CO');
-const labels = {
+export const stateLabels = {
   CREADA: 'Creada',
   EN_BODEGA: 'En bodega',
   EN_RUTA: 'En ruta',
@@ -9,10 +9,10 @@ const labels = {
   DEVUELTO: 'Devuelta',
 };
 
-export const states = Object.keys(labels);
+export const states = Object.keys(stateLabels);
 
 export function StateBadge({ state }) {
-  return <span className={'state-badge state-badge--' + state.toLowerCase()}>{labels[state] ?? state}</span>;
+  return <span className={'state-badge state-badge--' + state.toLowerCase()}>{stateLabels[state] ?? state}</span>;
 }
 
 export function Metrics({ bodegas, guias, loading }) {
