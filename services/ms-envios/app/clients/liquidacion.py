@@ -4,6 +4,10 @@ import httpx
 from pydantic import BaseModel
 
 
+class LiquidacionClientError(Exception):
+    """Error al notificar una entrega a ms-liquidacion."""
+
+
 class LiquidacionEntregaPayload(BaseModel):
     id_guia: int
     codigo_rastreo: str
@@ -22,7 +26,10 @@ def notificar_entrega_liquidacion(
     timeout: float = 5.0,
 ) -> dict:
     url = f"{base_url.rstrip('/')}/liquidaciones/desde-entrega"
-    with httpx.Client(timeout=timeout) as client:
-        response = client.post(url, json=payload.model_dump(mode="json"))
-        response.raise_for_status()
-        return response.json() if response.content else {}
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            response = client.post(url, json=payload.model_dump(mode="json"))
+            response.raise_for_status()
+            return response.json() if response.content else {}
+    except httpx.HTTPError as exc:
+        raise LiquidacionClientError(str(exc)) from exc
