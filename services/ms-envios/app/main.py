@@ -31,7 +31,9 @@ def cumplimiento_transportista(id_transportista: int, db: Session = Depends(get_
         text("SELECT fn_porcentaje_cumplimiento(:id_transportista)"),
         {"id_transportista": id_transportista},
     ).scalar()
+    evaluadas = db.execute(text("SELECT count(*) FROM guias WHERE id_transportista=:id AND estado_actual='ENTREGADO' AND fecha_entrega_estimada IS NOT NULL AND fecha_entrega_real IS NOT NULL"), {"id":id_transportista}).scalar_one()
     return {
+        "entregas_evaluadas": evaluadas,
         "id_transportista": id_transportista,
         "porcentaje_cumplimiento": float(porcentaje or 0),
     }
@@ -39,3 +41,9 @@ def cumplimiento_transportista(id_transportista: int, db: Session = Depends(get_
 
 app.include_router(bodegas.router)
 app.include_router(guias.router)
+from app.auth import install_auth
+install_auth(app)
+
+@app.get("/auth/session")
+def session_check():
+    return {"status":"ok"}

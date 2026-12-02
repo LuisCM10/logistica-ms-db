@@ -27,6 +27,9 @@ const operations = {
     body: (form) => ({
       codigo_rastreo: form.get('codigo').trim(),
       id_bodega_origen: Number(form.get('bodega')),
+      id_bodega_destino: Number(form.get('destino')),
+      fecha_entrega_estimada: form.get('estimada'),
+      express: form.get('express') === 'on',
       id_transportista: Number(form.get('transportista')),
       peso_kg: Number(form.get('peso')),
       volumen_m3: Number(form.get('volumen')),
@@ -43,7 +46,15 @@ const operations = {
   },
 };
 
-export default function Envios({ envios, notify }) {
+export default function Envios({ envios, notify, role, request }) {
+  const [carriers, setCarriers] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    request('/api/liquidacion/transportistas', { signal: controller.signal }).then(setCarriers).catch(e => {
+      if (!controller.signal.aborted) notify({kind:'error',title:'Transportistas no disponibles',message:e.message});
+    });
+    return () => controller.abort();
+  }, [request, notify]);
   const [action, setAction] = useState(null);
   const [working, setWorking] = useState(null);
   const [sla, setSla] = useState(null);
@@ -101,18 +112,25 @@ export default function Envios({ envios, notify }) {
     });
   }
 
-  async function changeStatus(guia, estado) {
+  async function changeStatus(guia, estado, destino) {
     await runOperation('estado-' + guia.id_guia, async () => {
       const data = await envios.api('/guias/' + guia.id_guia + '/estado', {
         method: 'PATCH',
-        body: { estado_actual: estado },
+        body: { estado_actual: estado, ...(destino ? {id_bodega_destino:Number(destino)} : {}) },
       });
-      notify({ kind: 'success', title: 'Estado actualizado', message: data.codigo_rastreo + ' pasó a ' + data.estado_actual + '.' });
+      notify({ kind: data.liquidacion_sincronizada === false ? 'error' : 'success', title: data.liquidacion_sincronizada === false ? 'Entrega registrada; pago pendiente de sincronizar' : 'Estado actualizado', message: data.liquidacion_error || data.codigo_rastreo + ' pasó a ' + data.estado_actual + '.' });
       await envios.refresh();
       if (historySelection.current === guia.id_guia) await openHistory(guia, false);
     });
   }
 
+  async function retry(guia) {
+    await runOperation('estado-' + guia.id_guia, async () => {
+      await envios.api('/guias/' + guia.id_guia + '/sincronizar', {method:'POST'});
+      notify({kind:'success', title:'Orden sincronizada', message:guia.codigo_rastreo});
+      await envios.refresh();
+    });
+  }
   return (
     <>
       <div className="page-heading">
@@ -126,7 +144,7 @@ export default function Envios({ envios, notify }) {
       </div>
       <Metrics {...envios} />
       <div className="operations" aria-label="Acciones de Envíos">
-        {actions.map(([key, label, Icon], index) => (
+        {actions.filter(([key]) => role === 'operador' || key === 'sla').map(([key, label, Icon], index) => (
           <button
             key={key}
             type="button"
@@ -140,9 +158,9 @@ export default function Envios({ envios, notify }) {
         {action && <button className="icon-button" type="button" aria-label="Cerrar formulario" onClick={() => setAction(null)}><X size={19} aria-hidden="true" /></button>}
       </div>
       {action && (
-        <EnvioForms action={action} bodegas={envios.bodegas} working={working} onSubmit={submitAction} sla={sla} />
+        <EnvioForms action={action} bodegas={envios.bodegas} carriers={carriers} working={working} onSubmit={submitAction} sla={sla} />
       )}
-      <ShipmentTable {...envios} working={working} onHistory={openHistory} onStatus={changeStatus} />
+      <ShipmentTable {...envios} working={working} onHistory={openHistory} onStatus={changeStatus} onRetry={retry} canWrite={role === 'operador'} />
       <HistoryTable history={history} panelRef={historyPanel} />
       <WarehouseCapacity {...envios} />
     </>

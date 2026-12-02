@@ -259,3 +259,6 @@ def probar_permisos(
         )
     finally:
         conn.close()
+
+from app.auth import install_auth
+install_auth(app)

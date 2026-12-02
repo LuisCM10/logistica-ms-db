@@ -11,8 +11,9 @@ function errorMessage(payload, status) {
   return 'No se pudo completar la solicitud (HTTP ' + status + ').';
 }
 
-export async function requestApi(path, { role, method = 'GET', body, signal } = {}) {
+export async function requestApi(path, { role, password, method = 'GET', body, signal } = {}) {
   const headers = new Headers({ Accept: 'application/json', 'X-DB-Role': role });
+  if (password) headers.set('X-Role-Password', password);
   if (body !== undefined) headers.set('Content-Type', 'application/json');
 
   let response;
