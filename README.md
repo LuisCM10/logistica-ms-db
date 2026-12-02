@@ -165,11 +165,3 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\migrar_b
 ```
 
 El script valida y copia los tres respaldos a una carpeta temporal, luego ejecuta los cambios `05_integridad.sql` en una transacción por base. Antes de reactivar el uso operativo en una instalación migrada, revisa las guías históricas sin orden y concilia las incidencias y retenciones previas. Conserva el `.env` y el nombre de proyecto que corresponden a los datos que vas a actualizar.
-
-### Resultado de la migración local del 1 de diciembre de 2026
-
-La instalación del puerto 3000 conserva sus tres volúmenes originales, 20 guías, 11 órdenes, 2 incidencias y la trazabilidad de Envíos. Se verificaron tres respaldos antes de la migración y los nueve servicios quedaron saludables.
-
-- Las nueve órdenes de la semilla `GUIA-1001` a `GUIA-1009` quedaron en retención manual porque sus guías aún no estaban entregadas. En el ensayo sobre la copia se comprobó que quedaron fuera del corte.
-- Se conciliaron las incidencias abiertas de `GUIA-1010` y `PERSISTENCIA-3798f87a486a`. Cada orden conservó su ID, flete y estado `RETENIDO`. Se aplicó una multa de COP 3.000 por orden según el tipo de incidencia.
-- Las guías `TRK-001` y `TRK-003` siguen sin orden porque su transportista histórico no figura en Liquidación. En `TRK-15` y `TRK-25` también falta el destino. Cualquier recuperación de esas órdenes requiere confirmar los datos con el equipo.
