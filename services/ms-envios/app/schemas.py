@@ -13,7 +13,7 @@ class BodegaCreate(BaseModel):
 class GuiaCreate(BaseModel):
     codigo_rastreo: str = Field(..., min_length=3, max_length=40)
     id_bodega_origen: int = Field(..., gt=0)
-    id_bodega_destino: Optional[int] = Field(default=None, gt=0)
+    id_bodega_destino: Optional[int] = None
     id_transportista: int = Field(..., gt=0)
     peso_kg: Decimal = Field(..., gt=0)
     volumen_m3: Decimal = Field(..., gt=0)

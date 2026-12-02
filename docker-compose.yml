@@ -61,8 +61,7 @@ services:
       DB_NAME: ${POSTGRES_DB_ENVIOS:?Define POSTGRES_DB_ENVIOS en .env}
       DB_USER: ${USR_MS_ENVIOS:?Define USR_MS_ENVIOS en .env}
       DB_PASSWORD: ${PASS_MS_ENVIOS:?Define PASS_MS_ENVIOS en .env}
-      LIQUIDACION_URL: ${LIQUIDACION_URL:-${MS_LIQUIDACION_URL:-http://ms-liquidacion:8000}}
-      LIQUIDACION_TIMEOUT: ${LIQUIDACION_TIMEOUT:-${MS_LIQUIDACION_TIMEOUT:-5.0}}
+      LIQUIDACION_URL: ${LIQUIDACION_URL:-http://ms-liquidacion:8000}
       UVICORN_ROOT_PATH: /api/envios
     depends_on:
       db-envios:
