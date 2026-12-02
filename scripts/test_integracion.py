@@ -5,11 +5,14 @@ import json, os, urllib.request, urllib.error, uuid, sys, subprocess
 from datetime import datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlsplit
 
-for line in (Path(__file__).resolve().parents[1]/'.env').read_text(encoding='utf-8-sig').splitlines() if (Path(__file__).resolve().parents[1]/'.env').exists() else []:
+root = Path(__file__).resolve().parents[1]
+env_file = root / '.env'
+for line in env_file.read_text(encoding='utf-8-sig').splitlines() if env_file.exists() else []:
     if '=' in line and not line.lstrip().startswith('#'):
         key,value=line.split('=',1);os.environ.setdefault(key.strip(),value.strip().strip('"\''))
-base='http://127.0.0.1:3000'
+base = os.getenv('CARGOPULSE_URL', 'http://127.0.0.1:3000').rstrip('/')
 passwords={r:os.getenv('ROLE_'+r.upper()+'_PASSWORD',r+'-demo-2026') for r in ('operador','liquidador','auditor')}
 def req(path,role=None,method='GET',body=None,expected=200):
     headers={'Accept':'application/json'}
@@ -22,7 +25,29 @@ def req(path,role=None,method='GET',body=None,expected=200):
     if status!=expected:raise AssertionError(f'{method} {path}: esperaba {expected}, recibió {status}: {data}')
     return data
 
+
+def compose(*args, capture=False):
+    return subprocess.run(
+        ['docker', 'compose', *args], cwd=root, check=True, capture_output=capture, text=True,
+    ).stdout
+
+
+def database_ids():
+    services = ('db-envios', 'db-liquidacion', 'db-incidencias')
+    ids = {service: compose('ps', '-q', service, capture=True).strip() for service in services}
+    if not all(ids.values()):
+        raise AssertionError('Las tres bases deben estar activas en el proyecto Compose seleccionado.')
+    return ids
+
+
 def main():
+    restart = '--reiniciar' in sys.argv
+    if restart:
+        target = urlsplit(base)
+        host_port = compose('port', 'api-gateway', '80', capture=True).strip()
+        if target.hostname not in {'127.0.0.1', 'localhost', '::1'} or not host_port.endswith(f':{target.port or 80}'):
+            raise AssertionError('CARGOPULSE_URL debe apuntar al puerto local del Gateway de este proyecto Compose.')
+        containers_before = database_ids()
     for domain in ('envios','liquidacion','incidencias','auditoria'):assert req('/api/'+domain+'/health')['status']=='ok'
     assert req('/health')['status']=='ok'
     req('/api/envios/bodegas',expected=401)
@@ -54,6 +79,10 @@ def main():
     req(f"/api/incidencias/incidencias/{i1['id_incidencia']}/revision",'operador','PATCH')
     req(f"/api/incidencias/incidencias/{i1['id_incidencia']}/resolver",'operador','PATCH');assert order()['estado_pago']=='RETENIDO'
     req(f"/api/incidencias/incidencias/{i2['id_incidencia']}/resolver",'operador','PATCH');assert order()['estado_pago']=='PENDIENTE';assert Decimal(str(order()['monto_multa']))==Decimal(str(o['monto_multa']))
+    manual_hold = req(f'/api/liquidacion/ordenes/{codigo}/retener', 'liquidador', 'PATCH')
+    assert manual_hold['estado_pago'] == 'RETENIDO' and manual_hold['retencion_manual']
+    released = req(f'/api/liquidacion/ordenes/{codigo}/liberar', 'liquidador', 'PATCH')
+    assert released['estado_pago'] == 'PENDIENTE' and not released['retencion_manual']
     settlement=req('/api/liquidacion/liquidaciones/generar','liquidador','POST',{'id_transportista':carrier},201)['liquidacion'];lid=settlement['id_liquidacion'];assert settlement['total_ordenes']==1
     assert order()['estado_pago']=='LIQUIDADO'
     req(f'/api/liquidacion/liquidaciones/{lid}/estado','liquidador','PATCH',{'estado':'PAGADA'},400)
@@ -62,15 +91,31 @@ def main():
     req(f'/api/liquidacion/liquidaciones/{lid}/estado','liquidador','PATCH',{'estado':'BORRADOR'},400)
     assert req(f'/api/envios/transportistas/{carrier}/cumplimiento','auditor')['porcentaje_cumplimiento']==100
     print(f'PASS: integración, aforo, RBAC, multas, dos incidencias, idempotencia, corte y SLA. Guía: {codigo}; liquidación: {lid}.')
-    if '--reiniciar' in sys.argv:
-        root=Path(__file__).resolve().parents[1]
-        subprocess.run(['docker','compose','down'],cwd=root,check=True)
-        subprocess.run(['docker','compose','up','-d','--wait','--wait-timeout','180'],cwd=root,check=True)
-        assert any(g['id_guia']==gid and g['estado_actual']=='ENTREGADO' for g in req('/api/envios/guias','auditor'))
-        assert order()['estado_pago']=='LIQUIDADO'
-        assert any(l['id_liquidacion']==lid and l['estado']=='PAGADA' for l in req('/api/liquidacion/liquidaciones','auditor'))
-        stored=req('/api/incidencias/incidencias','auditor')
-        assert all(any(i['id_incidencia']==saved['id_incidencia'] and i['estado']=='RESUELTA' for i in stored) for saved in (i1,i2))
-        print('PASS: persistencia de Envíos, Liquidación e Incidencias tras recrear contenedores.')
+    if restart:
+        def snapshot():
+            guia = next(g for g in req('/api/envios/guias', 'auditor') if g['id_guia'] == gid)
+            corte = next(l for l in req('/api/liquidacion/liquidaciones', 'auditor') if l['id_liquidacion'] == lid)
+            incidents = req('/api/incidencias/incidencias', 'auditor')
+            resolved = [
+                next(i for i in incidents if i['id_incidencia'] == saved['id_incidencia'])
+                for saved in (i1, i2)
+            ]
+            assert guia['estado_actual'] == 'ENTREGADO'
+            assert corte['estado'] == 'PAGADA'
+            assert all(i['estado'] == 'RESUELTA' for i in resolved)
+            return guia, order(), corte, resolved
+
+        records_before = snapshot()
+        try:
+            compose('down')
+        finally:
+            compose('up', '-d', '--wait', '--wait-timeout', '180')
+        containers_after = database_ids()
+        for service, old_id in containers_before.items():
+            new_id = containers_after[service]
+            assert old_id != new_id, f'El contenedor de {service} debe recrearse.'
+            print(f'{service}: {old_id[:12]} -> {new_id[:12]}', flush=True)
+        assert records_before == snapshot(), f'Los registros de {codigo} cambiaron al recrear los contenedores.'
+        print(f'PASS: persistencia en las tres bases. Guía #{gid}, orden #{o["id_orden"]}, liquidación #{lid}, incidencias #{i1["id_incidencia"]} y #{i2["id_incidencia"]}.')
     print('Los datos E2E se conservan para verificar persistencia y auditoría.')
 if __name__=='__main__':main()

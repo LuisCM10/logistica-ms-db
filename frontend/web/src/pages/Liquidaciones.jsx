@@ -118,6 +118,37 @@ function todayIso() {
   return new Date().toISOString().slice(0, 10);
 }
 
+function EstadoCuenta({ estadoCuenta, loading }) {
+  return (
+    <section className="panel" aria-labelledby="estado-cuenta-title">
+      <div className="panel-heading">
+        <div>
+          <h2 id="estado-cuenta-title">Estado de cuenta por transportista</h2>
+          <p>Órdenes pendientes, retenidas y liquidadas</p>
+        </div>
+        <Wallet size={19} className="panel-icon" aria-hidden="true" />
+      </div>
+      <div className="warehouse-list">
+        {estadoCuenta.map((item) => (
+          <div className="warehouse-row" key={item.id_transportista}>
+            <div>
+              <span className="warehouse-name">#{item.id_transportista} · {item.nombre}</span>
+              <small>
+                Pendientes: {number.format(item.ordenes_pendientes)} ({money.format(item.saldo_pendiente)}) · Retenidas:{' '}
+                {number.format(item.ordenes_retenidas)} ({money.format(item.saldo_retenido)})
+              </small>
+            </div>
+            <span className="warehouse-count">Liquidado: {money.format(item.saldo_total_liquidado)}</span>
+          </div>
+        ))}
+        {!estadoCuenta.length && (
+          <p className="empty">{loading ? 'Cargando estado de cuenta…' : 'Sin estados de cuenta para mostrar.'}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export default function Liquidaciones({ role, request, notify }) {
   const { estadoCuenta, tarifas, ordenes, liquidaciones, status, loading, api, refresh } =
     useLiquidaciones(request, role, notify);
@@ -308,14 +339,13 @@ export default function Liquidaciones({ role, request, notify }) {
     });
   }
 
-  return (
-    <>
+  const heading = (
       <div className="page-heading">
         <div>
           <h1>Tarifas y Liquidaciones</h1>
-          <p>
-            Calcula fletes volumétricos con <code>fn_calcular_flete</code>, revisa retenciones y ejecuta cortes atómicos con <code>sp_generar_liquidacion</code>.
-          </p>
+          <p>{role === 'liquidador'
+            ? 'Cotiza fletes, revisa órdenes retenidas y ejecuta cortes por transportista.'
+            : 'Consulta fletes, órdenes y estados de cuenta por transportista.'}</p>
         </div>
         <div className="topbar-actions">
           <span className={'service-status service-status--' + status}>
@@ -326,7 +356,11 @@ export default function Liquidaciones({ role, request, notify }) {
           </button>
         </div>
       </div>
+  );
 
+  return (
+    <>
+      {heading}
       <section className="metrics" aria-label="Indicadores financieros de Liquidación">
         {cards.map(({ label, value, detail, Icon, color }) => (
           <article className="panel metric" key={label}>
@@ -642,32 +676,7 @@ export default function Liquidaciones({ role, request, notify }) {
           </div>
         </section>
 
-        <section className="panel" aria-labelledby="estado-cuenta-title">
-          <div className="panel-heading">
-            <div>
-              <h2 id="estado-cuenta-title">Estado de Cuenta (vw_estado_cuenta_transportista)</h2>
-              <p>Vista consolidada de solo lectura por transportista</p>
-            </div>
-            <Wallet size={19} className="panel-icon" aria-hidden="true" />
-          </div>
-          <div className="warehouse-list">
-            {estadoCuenta.map((item) => (
-              <div className="warehouse-row" key={item.id_transportista}>
-                <div>
-                  <span className="warehouse-name">#{item.id_transportista} · {item.nombre}</span>
-                  <small>
-                    Pendientes: {number.format(item.ordenes_pendientes)} ({money.format(item.saldo_pendiente)}) · Retenidas:{' '}
-                    {number.format(item.ordenes_retenidas)} ({money.format(item.saldo_retenido)})
-                  </small>
-                </div>
-                <span className="warehouse-count">Liquidado: {money.format(item.saldo_total_liquidado)}</span>
-              </div>
-            ))}
-            {!estadoCuenta.length && (
-              <p className="empty">{loading ? 'Cargando estado de cuenta…' : 'Sin datos en vw_estado_cuenta_transportista.'}</p>
-            )}
-          </div>
-        </section>
+        <EstadoCuenta estadoCuenta={estadoCuenta} loading={loading} />
       </div>
 
       <section className="panel" aria-labelledby="tarifas-title">

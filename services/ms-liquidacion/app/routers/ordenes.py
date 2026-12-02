@@ -100,11 +100,15 @@ def _actualizar_retencion(codigo_rastreo: str, nuevo_estado: str, db: Session):
         row = db.execute(
             text("""
                 UPDATE ordenes_pago_envio
-                SET estado_pago = :nuevo_estado, retencion_manual = (:nuevo_estado = 'RETENIDO')
+                SET estado_pago = :nuevo_estado, retencion_manual = :retencion_manual
                 WHERE id_orden = :id_orden
                 RETURNING *
             """),
-            {"nuevo_estado": nuevo_estado, "id_orden": actual["id_orden"]},
+            {
+                "nuevo_estado": nuevo_estado,
+                "retencion_manual": nuevo_estado == "RETENIDO",
+                "id_orden": actual["id_orden"],
+            },
         ).mappings().first()
         db.commit()
         return dict(row)

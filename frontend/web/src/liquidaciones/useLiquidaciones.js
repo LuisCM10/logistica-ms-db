@@ -46,7 +46,7 @@ export function useLiquidaciones(request, role, notify) {
     if (failure) {
       notify({
         kind: 'error',
-        title: 'Consulta de Liquidación restringida o incompleta',
+        title: 'No se pudo actualizar Liquidación',
         message: failure.reason.message,
       });
     }

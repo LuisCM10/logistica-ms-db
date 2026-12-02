@@ -26,7 +26,7 @@ const securityTests = [
     key: 'delete_auditoria',
     db: 'incidencias',
     operacion: 'delete_auditoria',
-    label: 'Simular Intento de Borrado en Auditoría (DELETE)',
+    label: 'Simular borrado en Auditoría',
     primary: true,
     Icon: Trash2,
   },
@@ -34,7 +34,7 @@ const securityTests = [
     key: 'insert_incidencia',
     db: 'incidencias',
     operacion: 'insert_incidencia',
-    label: 'Simular Escritura no autorizada (INSERT Incidencia)',
+    label: 'Simular registro de incidencia',
     Icon: PlusCircle,
   },
   {
@@ -96,7 +96,7 @@ export default function Auditoria({ role, request, notify }) {
     try {
       const response = await runPermissionTest({ db: test.db, operacion: test.operacion });
       setLastResult({
-        blocked: false,
+        failed: false,
         status: 200,
         title: test.label,
         message: response.mensaje,
@@ -112,20 +112,21 @@ export default function Auditoria({ role, request, notify }) {
       });
     } catch (error) {
       const payload = error.payload ?? {};
-      const httpStatus = error.status ?? 403;
+      const httpStatus = error.status ?? null;
+      const denied = httpStatus === 403 && payload.pgcode === '42501';
       setLastResult({
-        blocked: true,
+        failed: true,
         status: httpStatus,
         title: test.label,
         message: error.message,
-        pgcode: payload.pgcode ?? '42501',
-        usuario_bd: payload.usuario_bd ?? data.usuario_bd_incidencias,
+        pgcode: payload.pgcode ?? null,
+        usuario_bd: payload.usuario_bd ?? null,
         base_datos: payload.base_datos ?? domainLabels[test.db],
         perfil: payload.perfil_solicitado ?? role,
       });
       notify({
         kind: 'error',
-        title: `Bloqueo RBAC de PostgreSQL (HTTP ${httpStatus})`,
+        title: denied ? 'Bloqueo RBAC de PostgreSQL' : 'La prueba de permisos falló',
         message: error.message,
       });
     } finally {
@@ -231,25 +232,23 @@ export default function Auditoria({ role, request, notify }) {
 
           {lastResult && (
             <div
-              className={'rbac-result ' + (lastResult.blocked ? 'rbac-result--blocked' : 'rbac-result--allowed')}
+              className={'rbac-result ' + (lastResult.failed ? 'rbac-result--blocked' : 'rbac-result--allowed')}
               role="status"
             >
               <div className="rbac-result-head">
                 <span className="rbac-result-title">
-                  {lastResult.blocked ? <ShieldAlert size={18} aria-hidden="true" /> : <ShieldCheck size={18} aria-hidden="true" />}
+                  {lastResult.failed ? <ShieldAlert size={18} aria-hidden="true" /> : <ShieldCheck size={18} aria-hidden="true" />}
                   {lastResult.title}
                 </span>
                 <div className="rbac-meta">
-                  <span className="rbac-chip">HTTP {lastResult.status}</span>
+                  {lastResult.status && <span className="rbac-chip">HTTP {lastResult.status}</span>}
                   {lastResult.pgcode && <span className="rbac-chip">SQLSTATE {lastResult.pgcode}</span>}
-                  <span className="rbac-chip">Usuario BD: {lastResult.usuario_bd}</span>
+                  {lastResult.usuario_bd && <span className="rbac-chip">Usuario BD: {lastResult.usuario_bd}</span>}
                   <span className="rbac-chip">Base: {lastResult.base_datos}</span>
                 </div>
               </div>
               <pre className="rbac-code">
-                {lastResult.blocked
-                  ? `ERROR [${lastResult.pgcode ?? '42501'}]: ${lastResult.message}`
-                  : `OK [200]: ${lastResult.message}`}
+                {lastResult.message}
               </pre>
             </div>
           )}

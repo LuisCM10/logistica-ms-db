@@ -117,12 +117,10 @@ Los datos históricos con destino o fecha estimada faltante se conservan sin inv
 
 ## 5. Pruebas y validación
 
-Pruebas de integración real, desde la raíz (dejan datos de prueba identificados `E2E-...`):
+Pruebas de integración real desde la raíz. Dejan datos de prueba identificados `E2E-...`:
 
 ```powershell
 python .\scripts\test_integracion.py
-# Alternativa: prueba integral + recreación de contenedores y verificación de las tres BD.
-# python .\scripts\test_integracion.py --reiniciar
 Get-Content -Raw .\scripts\prueba_envios.sql | docker compose exec -T db-envios psql -v ON_ERROR_STOP=1 -U dba_admin -d db_envios
 Get-Content -Raw .\scripts\pruebas_seguridad_rbac.sql | docker compose exec -T db-envios psql -v ON_ERROR_STOP=1 -U dba_admin -d db_envios
 Get-Content -Raw .\scripts\pruebas_seguridad_rbac.sql | docker compose exec -T db-liquidacion psql -v ON_ERROR_STOP=1 -U dba_admin -d db_liquidacion
@@ -130,9 +128,15 @@ Get-Content -Raw .\scripts\pruebas_seguridad_rbac.sql | docker compose exec -T d
 powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\test_persistencia.ps1
 ```
 
+`test_persistencia.ps1` ejecuta la misma prueba integral con `--reiniciar`. Comprueba que los tres contenedores de PostgreSQL cambien de ID y compara la guía, la orden automática, el corte pagado y las dos incidencias resueltas antes y después de recrearlos. Usa `CARGOPULSE_URL` para indicar otro puerto local si has levantado un proyecto Compose aislado en ese puerto.
+
 Para unitarias (sesiones SQL y llamadas HTTP simuladas): instala los requisitos del servicio en un entorno virtual y, desde cada carpeta `services/ms-envios`, `services/ms-incidencias`, `services/ms-liquidacion`, ejecuta `python -m unittest discover -s tests -v`. No requieren PostgreSQL real.
 
-Verificaciones de esta revisión: 20 pruebas unitarias pasaron (5 Envíos, 10 Incidencias, 5 Liquidación); sintaxis Python y JS/JSX y lectura YAML correctas. Docker/PostgreSQL y compilación npm no se verificaron en el entorno de revisión. Ejecuta las pruebas reales antes de entregar.
+La revisión del PR #4 registró 20 pruebas unitarias exitosas entre Envíos, Incidencias y Liquidación.
+
+El 1 de diciembre de 2026, el proyecto aislado en el puerto 3300 compiló con Vite y levantó los nueve servicios saludables. La guía `E2E-ABDA869A99` generó una sola orden al entregarse y al reintentar la sincronización. El flujo comprobó la retención con dos incidencias y la liberación al resolver la última. Tras recrear los tres contenedores de PostgreSQL se conservaron la guía `#37`, la orden `#7`, el corte pagado `#1` y las incidencias resueltas `#2` y `#3`.
+
+La guía `E2E-F6BE5B852E` también verificó que Liquidador puede retener y liberar manualmente una orden sin incidencias bloqueantes antes de generar el corte.
 
 ## 6. API
 
@@ -145,10 +149,27 @@ Todas las operaciones públicas de negocio requieren las cabeceras `X-DB-Role` y
 | `/api/incidencias` | GET `/tipos-incidencia`, `/incidencias`; POST `/incidencias`, `/reconciliar/{codigo}`; PATCH `/incidencias/{id}/revision`, `/incidencias/{id}/resolver` |
 | `/api/auditoria` | GET `/auditoria` y diagnóstico de privilegios; operaciones de prueba controladas |
 
-Documentación: `http://localhost:3000/api/envios/docs`, `/api/liquidacion/docs`, `/api/incidencias/docs`, `/api/auditoria/docs`. Cada servicio tiene `/health`. El frontend Vite de desarrollo (`npm ci`, `npm run dev` dentro de `frontend/web`) utiliza el Gateway activo.
+Documentación disponible en `http://localhost:3000/api/envios/docs`, `/api/liquidacion/docs`, `/api/incidencias/docs` y `/api/auditoria/docs`. Cada servicio tiene `/health`. En Windows, ejecuta `npm.cmd ci` y `npm.cmd run dev` dentro de `frontend/web` para usar Vite con el Gateway activo.
 
 ## 7. Persistencia y respaldos
 
 `docker compose down` conserva volúmenes; `docker compose down -v` los elimina. Los scripts de `infra/db-init` **solo se ejecutan cuando el volumen es nuevo**. No uses `down -v` si tienes datos que necesitas. Esta entrega está diseñada para una instalación aislada y limpia; no modifica tu repositorio remoto ni migra automáticamente bases anteriores. Para preservar datos antiguos, exporta respaldos primero y realiza una migración revisada de los tres dominios; no copies únicamente un volumen de Envíos al esquema nuevo.
 
-`scripts/actualizar_seed_envios.ps1` ahora genera respaldos locales de las tres bases en `backups/` sin cambiar semillas ni hacer push. El respaldo histórico `03_respaldo_envios_datos.sql` se mantiene para la inicialización original. Los nuevos `05_integridad.sql` consolidan las correcciones de cada dominio después de cargar las semillas. En bases activas antiguas se requiere una migración explícita y reconciliación de datos, no una reinicialización sobre el mismo volumen.
+`scripts/actualizar_seed_envios.ps1` genera respaldos locales de las tres bases en `backups/`. El respaldo histórico `03_respaldo_envios_datos.sql` se conserva para instalaciones nuevas. Los archivos `05_integridad.sql` se aplican después de las semillas.
+
+Para actualizar bases de una instalación anterior al PR #4, ensaya con copias de los volúmenes. Selecciona el proyecto Compose de las copias, deja PostgreSQL activo y detén los servicios que escriben antes de tomar los respaldos:
+
+```powershell
+docker compose stop ms-envios ms-liquidacion ms-incidencias
+powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\migrar_bd_existentes.ps1
+```
+
+El script valida y copia los tres respaldos a una carpeta temporal, luego ejecuta los cambios `05_integridad.sql` en una transacción por base. Antes de reactivar el uso operativo en una instalación migrada, revisa las guías históricas sin orden y concilia las incidencias y retenciones previas. Conserva el `.env` y el nombre de proyecto que corresponden a los datos que vas a actualizar.
+
+### Resultado de la migración local del 1 de diciembre de 2026
+
+La instalación del puerto 3000 conserva sus tres volúmenes originales, 20 guías, 11 órdenes, 2 incidencias y la trazabilidad de Envíos. Se verificaron tres respaldos antes de la migración y los nueve servicios quedaron saludables.
+
+- Las nueve órdenes de la semilla `GUIA-1001` a `GUIA-1009` quedaron en retención manual porque sus guías aún no estaban entregadas. En el ensayo sobre la copia se comprobó que quedaron fuera del corte.
+- Se conciliaron las incidencias abiertas de `GUIA-1010` y `PERSISTENCIA-3798f87a486a`. Cada orden conservó su ID, flete y estado `RETENIDO`. Se aplicó una multa de COP 3.000 por orden según el tipo de incidencia.
+- Las guías `TRK-001` y `TRK-003` siguen sin orden porque su transportista histórico no figura en Liquidación. En `TRK-15` y `TRK-25` también falta el destino. Cualquier recuperación de esas órdenes requiere confirmar los datos con el equipo.
